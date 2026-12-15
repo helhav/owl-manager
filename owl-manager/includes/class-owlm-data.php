@@ -1,0 +1,183 @@
+<?php
+/**
+ * Fasta listor: lagtyper, viktklasser, tävlingsformer och distrikt.
+ *
+ * @package OwlManager
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class OWLM_Data {
+
+	/** Tävlingens viktläge. */
+	const MODE_CLASSES = 'classes';   // Mästerskap med viktklasser.
+	const MODE_NONE    = 'none';      // Klassfast, t.ex. serien (Sinclair/Q-poäng).
+	const MODE_YOUTH   = 'youth';     // Ungdomstävling med ungdomsklasser.
+	const MODE_OPEN    = 'open';      // Viktklass anges men man får väga över.
+
+	/** Anmälningsstatus på en tävling. */
+	const STATUS_HIDDEN = 'hidden';
+	const STATUS_OPEN   = 'open';
+	const STATUS_LOCKED = 'locked';
+
+	public static function default_kinds() {
+		return implode( "\n", array( 'Serieomgång', 'Mästerskap', 'Öppen tävling', 'Annan tävling' ) );
+	}
+
+	/**
+	 * Typer av tävling, t.ex. serieomgång eller mästerskap. Kan ändras under Inställningar.
+	 *
+	 * @return array<string,string> nyckel => etikett.
+	 */
+	public static function kinds() {
+		$out = array();
+		foreach ( self::lines( get_option( 'owlm_kinds', self::default_kinds() ) ) as $label ) {
+			$out[ sanitize_title( $label ) ] = $label;
+		}
+		return apply_filters( 'owlm_kinds', $out );
+	}
+
+	public static function weight_modes() {
+		return array(
+			self::MODE_CLASSES => 'Viktklasser',
+			self::MODE_NONE    => 'Klassfast (ingen viktklass, t.ex. serien)',
+			self::MODE_YOUTH   => 'Ungdomstävling (ungdomsklasser)',
+			self::MODE_OPEN    => 'Viktklass, men man får väga över',
+		);
+	}
+
+	public static function statuses() {
+		return array(
+			self::STATUS_HIDDEN => 'Dold',
+			self::STATUS_OPEN   => 'Öppen för anmälan och ändringar',
+			self::STATUS_LOCKED => 'Låst, inga fler ändringar',
+		);
+	}
+
+	/**
+	 * Standardlista med lagtyper (STF:s allsvenska serie). Kan ändras under Inställningar.
+	 */
+	public static function default_team_types() {
+		return implode( "\n", array( 'Senior herr', 'Senior dam', 'Veteran herr', 'Veteran dam', 'Junior herr', 'Junior dam', 'Ungdom herr', 'Ungdom dam', 'Parlag', 'Allianslag', 'U14' ) );
+	}
+
+	/**
+	 * Lagtyper som föreningen kan kryssa i att den betalat för.
+	 *
+	 * @return array<string,string> nyckel => etikett.
+	 */
+	public static function team_types() {
+		$raw   = get_option( 'owlm_team_types', self::default_team_types() );
+		$types = array();
+		foreach ( self::lines( $raw ) as $label ) {
+			$types[ sanitize_title( $label ) ] = $label;
+		}
+		return apply_filters( 'owlm_team_types', $types );
+	}
+
+	/**
+	 * Standardgränser för viktklasser (STF från 2026-08-01). Kan ändras under Inställningar.
+	 */
+	public static function default_weight_classes() {
+		return array(
+			'M_senior' => '60, 65, 70, 75, 85, 95, 110',
+			'M_youth'  => '55, 60, 65, 70, 75, 85, 95',
+			'F_senior' => '49, 53, 57, 61, 69, 77, 86',
+			'F_youth'  => '45, 49, 53, 57, 61, 69, 77',
+		);
+	}
+
+	/**
+	 * Viktklasser för kön och åldersnivå. Sista gränsen får också en plusklass.
+	 *
+	 * @param string $gender M eller F.
+	 * @param bool   $youth  Ungdomsklasser.
+	 * @return array<string,int> etikett => antagen kroppsvikt (plusklass = gräns + 1).
+	 */
+	public static function weight_classes( $gender, $youth = false ) {
+		$key      = ( 'F' === $gender ? 'F' : 'M' ) . ( $youth ? '_youth' : '_senior' );
+		$saved    = get_option( 'owlm_weight_classes', array() );
+		$defaults = self::default_weight_classes();
+		$raw      = ! empty( $saved[ $key ] ) ? $saved[ $key ] : $defaults[ $key ];
+		$limits   = array_values( array_filter( array_map( 'intval', preg_split( '/[\s,;]+/', (string) $raw ) ) ) );
+		sort( $limits );
+
+		$out = array();
+		foreach ( $limits as $limit ) {
+			$out[ (string) $limit ] = $limit;
+		}
+		if ( $limits ) {
+			$last               = end( $limits );
+			$out[ '+' . $last ] = $last + 1;
+		}
+		return apply_filters( 'owlm_weight_classes', $out, $gender, $youth );
+	}
+
+	/**
+	 * Delar text i rader och tar bort tomma.
+	 */
+	public static function lines( $raw ) {
+		return array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', (string) $raw ) ), 'strlen' ) );
+	}
+
+	/**
+	 * Distrikt som finns i kopplingen förening => distrikt.
+	 */
+	public static function districts() {
+		$raw = get_option( 'owlm_club_districts', self::default_club_districts() );
+		$out = array();
+		foreach ( self::lines( $raw ) as $line ) {
+			$parts = array_map( 'trim', explode( '=', $line, 2 ) );
+			if ( 2 === count( $parts ) && '' !== $parts[1] ) {
+				$out[ $parts[1] ] = true;
+			}
+		}
+		return array_keys( $out );
+	}
+
+	/**
+	 * Förvald koppling förening => distrikt. Kan ändras under Inställningar.
+	 */
+	public static function default_club_districts() {
+		$map = array(
+			'Stockholms TF'       => 'Allmänna SK, Become an Athlete SS, Bettna AIS, Birka AK, Hägersten TLK, Klova TLK, Lagrets Lyftare AK, Solids TLS, Nordic AK, Nyköpings AK, Rosenlunds AF, Sigtuna AK, Spårvägens TLK, Stockholms AK, Sundbybergs TK, Södertälje AK, TK Södertälje Lyftarna, Upsala TK, Upsala TLK, Vallentuna SF, Vallentuna TLK, Väsby AK',
+			'Södra Norrlands TF'  => 'Bergsjö AK, Enångers AK, Kramfors Alliansen, Sandvikens AK, Sundsvalls AK',
+			'Västra Svealands TF' => 'Borlänge AK, Karlstads AK, Lugnet & Kristinegymnasiets IF, Mora AK, Vikmanshyttans AK, Örebro City\'s TLK, Örebro KK',
+			'Västra Götalands TF' => 'Borås AK, Crossfit Gothenburg, Fysiken AK, Mariestads AIF, Mossebergs AK, Skara AK, TLK Lidköping, Vagnhallen AK',
+			'Södra Götalands TF'  => 'Jönköpings AK, Kalmar AK, Linköpings AK, Linné AK, Norrköpings AK, När IF, Olofströms FK, Ronneby AK, Visby AK, Värnamo AK, Växjö AK',
+			'Skåne-Hallands TF'   => 'C4 KS, HAK Greppet, KK Eleiko, Klippans KK, Landskrona AK, Malmö LK, Sörby BoIS, Trelleborgs ABK',
+			'Norrbottens TF'      => 'Kiruna AIF, Malmbergets AIF, Luleå AK',
+			'Västerbottens TF'    => 'Garaget AK, IFK Umeå, Skellefteå TLK, Vilhelmina TLK',
+		);
+		$lines = array();
+		foreach ( $map as $district => $clubs ) {
+			foreach ( array_map( 'trim', explode( ',', $clubs ) ) as $club ) {
+				$lines[] = $club . ' = ' . $district;
+			}
+		}
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * Slår upp distrikt för en förening, skiftlägesokänsligt.
+	 */
+	public static function district_for_club( $club ) {
+		static $map = null;
+		if ( null === $map ) {
+			$map = array();
+			$raw = get_option( 'owlm_club_districts', self::default_club_districts() );
+			foreach ( self::lines( $raw ) as $line ) {
+				$parts = array_map( 'trim', explode( '=', $line, 2 ) );
+				if ( 2 === count( $parts ) && '' !== $parts[0] ) {
+					$map[ self::fold( $parts[0] ) ] = $parts[1];
+				}
+			}
+		}
+		$key = self::fold( $club );
+		return $map[ $key ] ?? '';
+	}
+
+	public static function fold( $text ) {
+		return mb_strtolower( trim( preg_replace( '/\s+/', ' ', (string) $text ) ) );
+	}
+}

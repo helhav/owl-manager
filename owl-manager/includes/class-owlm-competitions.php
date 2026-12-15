@@ -1,0 +1,280 @@
+<?php
+/**
+ * Tävlingar som egen inläggstyp med inställningar.
+ *
+ * @package OwlManager
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class OWLM_Competitions {
+
+	const POST_TYPE = 'owlm_competition';
+
+	/** Fält som sparas som metadata. nyckel => standardvärde. */
+	const FIELDS = array(
+		'date'        => '',
+		'end_date'    => '',
+		'city'        => '',
+		'site'        => '',
+		'organizer'   => '',
+		'kind'        => '',
+		'weight_mode' => OWLM_Data::MODE_NONE,
+		'price'       => '0',
+		'status'      => OWLM_Data::STATUS_HIDDEN,
+		'deadline'    => '',
+		'team_types'  => '1',
+		'max_lifters' => '0',
+		'judge_discount' => '0',
+		'officials'   => '1',
+	);
+
+	public static function init() {
+		add_action( 'init', array( __CLASS__, 'register_post_type' ) );
+		add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_box' ) );
+		add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'save' ), 10, 2 );
+		add_filter( 'manage_' . self::POST_TYPE . '_posts_columns', array( __CLASS__, 'columns' ) );
+		add_action( 'manage_' . self::POST_TYPE . '_posts_custom_column', array( __CLASS__, 'column' ), 10, 2 );
+	}
+
+	public static function register_post_type() {
+		register_post_type(
+			self::POST_TYPE,
+			array(
+				'labels'       => array(
+					'name'          => 'Tävlingar',
+					'singular_name' => 'Tävling',
+					'add_new'       => 'Lägg till tävling',
+					'add_new_item'  => 'Lägg till tävling',
+					'edit_item'     => 'Redigera tävling',
+					'all_items'     => 'Alla tävlingar',
+					'menu_name'     => 'Tävlingsanmälan',
+				),
+				'public'       => false,
+				'show_ui'      => true,
+				'show_in_menu' => true,
+				'menu_icon'    => 'dashicons-awards',
+				'supports'     => array( 'title', 'editor' ),
+				'capability_type' => 'post',
+				'map_meta_cap' => true,
+			)
+		);
+	}
+
+	/**
+	 * Hämtar alla inställningar för en tävling.
+	 */
+	public static function get( $post_id ) {
+		$post = get_post( $post_id );
+		if ( ! $post || self::POST_TYPE !== $post->post_type ) {
+			return null;
+		}
+		$c = array(
+			'id'          => (int) $post->ID,
+			'title'       => $post->post_title,
+			'description' => $post->post_content,
+			'published'   => 'publish' === $post->post_status,
+		);
+		foreach ( self::FIELDS as $key => $default ) {
+			$val       = get_post_meta( $post->ID, '_owlm_' . $key, true );
+			$c[ $key ] = '' === $val ? $default : $val;
+		}
+		$c['price']       = (float) $c['price'];
+		$c['max_lifters']    = (int) $c['max_lifters'];
+		$c['judge_discount'] = (float) $c['judge_discount'];
+		return $c;
+	}
+
+	public static function is_open( array $c ) {
+		return $c['published'] && OWLM_Data::STATUS_OPEN === $c['status'];
+	}
+
+	public static function is_visible( array $c ) {
+		return $c['published'] && OWLM_Data::STATUS_HIDDEN !== $c['status'];
+	}
+
+	/**
+	 * Tävlingar som visas för föreningar, sorterade på datum.
+	 */
+	public static function visible() {
+		$posts = get_posts(
+			array(
+				'post_type'      => self::POST_TYPE,
+				'post_status'    => 'publish',
+				'posts_per_page' => 200,
+				'meta_key'       => '_owlm_date',
+				'orderby'        => 'meta_value',
+				'order'          => 'ASC',
+				'meta_query'     => array(
+					array(
+						'key'     => '_owlm_status',
+						'value'   => array( OWLM_Data::STATUS_OPEN, OWLM_Data::STATUS_LOCKED ),
+						'compare' => 'IN',
+					),
+				),
+			)
+		);
+		return array_filter( array_map( array( __CLASS__, 'get' ), wp_list_pluck( $posts, 'ID' ) ) );
+	}
+
+	public static function add_meta_box() {
+		add_meta_box( 'owlm_settings', 'Inställningar för anmälan', array( __CLASS__, 'render_meta_box' ), self::POST_TYPE, 'normal', 'high' );
+	}
+
+	public static function render_meta_box( $post ) {
+		$c = self::get( $post->ID );
+		wp_nonce_field( 'owlm_save_competition', 'owlm_competition_nonce' );
+		$select = static function ( $name, $options, $current ) {
+			echo '<select name="owlm[' . esc_attr( $name ) . ']" id="owlm_' . esc_attr( $name ) . '">';
+			foreach ( $options as $value => $label ) {
+				printf( '<option value="%s"%s>%s</option>', esc_attr( $value ), selected( $current, $value, false ), esc_html( $label ) );
+			}
+			echo '</select>';
+		};
+		?>
+		<table class="form-table owlm-admin-table">
+			<tr>
+				<th><label for="owlm_status">Anmälan</label></th>
+				<td>
+					<?php $select( 'status', OWLM_Data::statuses(), $c['status'] ); ?>
+					<p class="description">Öppen betyder att föreningar kan anmäla och ändra. Välj Låst när du vill stoppa alla ändringar.</p>
+				</td>
+			</tr>
+			<tr>
+				<th><label for="owlm_kind">Typ av tävling</label></th>
+				<td><?php $select( 'kind', OWLM_Data::kinds(), $c['kind'] ); ?></td>
+			</tr>
+			<tr>
+				<th><label for="owlm_weight_mode">Viktklasser</label></th>
+				<td><?php $select( 'weight_mode', OWLM_Data::weight_modes(), $c['weight_mode'] ); ?></td>
+			</tr>
+			<tr>
+				<th><label for="owlm_date">Datum</label></th>
+				<td>
+					<input type="date" name="owlm[date]" id="owlm_date" value="<?php echo esc_attr( $c['date'] ); ?>">
+					till <input type="date" name="owlm[end_date]" value="<?php echo esc_attr( $c['end_date'] ); ?>" aria-label="Slutdatum">
+				</td>
+			</tr>
+			<tr>
+				<th><label for="owlm_city">Ort</label></th>
+				<td><input type="text" class="regular-text" name="owlm[city]" id="owlm_city" value="<?php echo esc_attr( $c['city'] ); ?>"></td>
+			</tr>
+			<tr>
+				<th><label for="owlm_site">Plats</label></th>
+				<td><input type="text" class="regular-text" name="owlm[site]" id="owlm_site" value="<?php echo esc_attr( $c['site'] ); ?>"></td>
+			</tr>
+			<tr>
+				<th><label for="owlm_organizer">Arrangör</label></th>
+				<td><input type="text" class="regular-text" name="owlm[organizer]" id="owlm_organizer" value="<?php echo esc_attr( $c['organizer'] ); ?>"></td>
+			</tr>
+			<tr>
+				<th><label for="owlm_price">Pris per lyftare (kr)</label></th>
+				<td><input type="number" min="0" step="1" name="owlm[price]" id="owlm_price" value="<?php echo esc_attr( $c['price'] ); ?>"></td>
+			</tr>
+			<tr>
+				<th><label for="owlm_deadline">Sista anmälningsdag</label></th>
+				<td>
+					<input type="date" name="owlm[deadline]" id="owlm_deadline" value="<?php echo esc_attr( $c['deadline'] ); ?>">
+					<p class="description">Visas för föreningarna. Anmälan stängs bara när du själv väljer Låst ovan.</p>
+				</td>
+			</tr>
+			<tr>
+				<th><label for="owlm_max_lifters">Max lyftare per förening</label></th>
+				<td><input type="number" min="0" step="1" name="owlm[max_lifters]" id="owlm_max_lifters" value="<?php echo esc_attr( $c['max_lifters'] ); ?>"> <span class="description">0 = ingen gräns</span></td>
+			</tr>
+			<tr>
+				<th><label for="owlm_judge_discount">Rabatt för lyftare som dömer (kr)</label></th>
+				<td>
+					<input type="number" min="0" step="1" name="owlm[judge_discount]" id="owlm_judge_discount" value="<?php echo esc_attr( $c['judge_discount'] ); ?>">
+					<p class="description">Dras av per lyftare som också är anmäld som domare med giltigt domarnummer. 0 = ingen rabatt.</p>
+				</td>
+			</tr>
+			<tr>
+				<th>Domare</th>
+				<td><label><input type="checkbox" name="owlm[officials]" value="1" <?php checked( $c['officials'], '1' ); ?>> Låt föreningen anmäla domare (kostnadsfritt)</label></td>
+			</tr>
+			<tr>
+				<th>Lagtyper</th>
+				<td>
+					<label><input type="checkbox" name="owlm[team_types]" value="1" <?php checked( $c['team_types'], '1' ); ?>> Låt föreningen kryssa i vilka lag den betalat för</label>
+				</td>
+			</tr>
+		</table>
+		<?php
+		if ( $post->ID && 'auto-draft' !== $post->post_status ) {
+			$url = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export&competition=' . $post->ID ), 'owlm_export_' . $post->ID );
+			$logos = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export_logos&competition=' . $post->ID ), 'owlm_export_' . $post->ID );
+			$list  = admin_url( 'edit.php?post_type=' . self::POST_TYPE . '&page=owlm-entries&competition=' . $post->ID );
+			echo '<p><a class="button button-primary" href="' . esc_url( $url ) . '">Ladda ner OWLCMS-fil</a> ';
+			$officials = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export_officials&competition=' . $post->ID ), 'owlm_export_' . $post->ID );
+			echo '<a class="button" href="' . esc_url( $logos ) . '">Ladda ner klubbloggor</a> ';
+			echo '<a class="button" href="' . esc_url( $officials ) . '">Ladda ner domare</a> ';
+			echo '<a class="button" href="' . esc_url( $list ) . '">Visa anmälda</a></p>';
+		}
+	}
+
+	public static function save( $post_id, $post ) {
+		if ( ! isset( $_POST['owlm_competition_nonce'] ) || ! wp_verify_nonce( sanitize_key( $_POST['owlm_competition_nonce'] ), 'owlm_save_competition' ) ) {
+			return;
+		}
+		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+			return;
+		}
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return;
+		}
+		$in = isset( $_POST['owlm'] ) && is_array( $_POST['owlm'] ) ? wp_unslash( $_POST['owlm'] ) : array();
+
+		$clean = array(
+			'date'        => self::clean_date( $in['date'] ?? '' ),
+			'end_date'    => self::clean_date( $in['end_date'] ?? '' ),
+			'city'        => sanitize_text_field( $in['city'] ?? '' ),
+			'site'        => sanitize_text_field( $in['site'] ?? '' ),
+			'organizer'   => sanitize_text_field( $in['organizer'] ?? '' ),
+			'kind'        => array_key_exists( $in['kind'] ?? '', OWLM_Data::kinds() ) ? $in['kind'] : '',
+			'weight_mode' => array_key_exists( $in['weight_mode'] ?? '', OWLM_Data::weight_modes() ) ? $in['weight_mode'] : OWLM_Data::MODE_NONE,
+			'price'       => (string) max( 0, (float) ( $in['price'] ?? 0 ) ),
+			'status'      => array_key_exists( $in['status'] ?? '', OWLM_Data::statuses() ) ? $in['status'] : OWLM_Data::STATUS_HIDDEN,
+			'deadline'    => self::clean_date( $in['deadline'] ?? '' ),
+			'team_types'  => empty( $in['team_types'] ) ? '0' : '1',
+			'max_lifters' => (string) max( 0, (int) ( $in['max_lifters'] ?? 0 ) ),
+			'judge_discount' => (string) max( 0, (float) ( $in['judge_discount'] ?? 0 ) ),
+			'officials'   => empty( $in['officials'] ) ? '0' : '1',
+		);
+		foreach ( $clean as $key => $val ) {
+			update_post_meta( $post_id, '_owlm_' . $key, $val );
+		}
+	}
+
+	private static function clean_date( $value ) {
+		return preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $value ) ? $value : '';
+	}
+
+	public static function columns( $cols ) {
+		$new = array();
+		foreach ( $cols as $key => $label ) {
+			$new[ $key ] = $label;
+			if ( 'title' === $key ) {
+				$new['owlm_date']    = 'Datum';
+				$new['owlm_status']  = 'Anmälan';
+				$new['owlm_lifters'] = 'Anmälda lyftare';
+			}
+		}
+		unset( $new['date'] );
+		return $new;
+	}
+
+	public static function column( $col, $post_id ) {
+		$c = self::get( $post_id );
+		if ( ! $c ) {
+			return;
+		}
+		if ( 'owlm_date' === $col ) {
+			echo esc_html( $c['date'] );
+		} elseif ( 'owlm_status' === $col ) {
+			echo esc_html( OWLM_Data::statuses()[ $c['status'] ] ?? '' );
+		} elseif ( 'owlm_lifters' === $col ) {
+			echo (int) OWLM_Registrations::count_lifters( $post_id );
+		}
+	}
+}

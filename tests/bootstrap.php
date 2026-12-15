@@ -1,0 +1,50 @@
+<?php
+/**
+ * Minimal testmiljö utan WordPress. Stubbar de få WP-funktioner som de rena klasserna använder.
+ */
+
+define( 'ABSPATH', __DIR__ . '/' );
+
+$GLOBALS['owlm_test_options'] = array();
+
+function get_option( $key, $default = false ) {
+	return $GLOBALS['owlm_test_options'][ $key ] ?? $default;
+}
+function update_option( $key, $value ) {
+	$GLOBALS['owlm_test_options'][ $key ] = $value;
+}
+function apply_filters( $hook, $value ) {
+	return $value;
+}
+function wp_date( $format ) {
+	return gmdate( $format );
+}
+function sanitize_title( $text ) {
+	$text = mb_strtolower( $text );
+	$text = strtr( $text, array( 'å' => 'a', 'ä' => 'a', 'ö' => 'o', 'é' => 'e' ) );
+	return trim( preg_replace( '/[^a-z0-9]+/', '-', $text ), '-' );
+}
+function sanitize_text_field( $text ) {
+	return trim( strip_tags( (string) $text ) );
+}
+function sanitize_file_name( $name ) {
+	return $name;
+}
+function current_time() {
+	return gmdate( 'Y-m-d H:i:s' );
+}
+
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-data.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-xlsx.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-registrations.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-licenses.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-judges.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-export.php';
+
+$GLOBALS['owlm_failures'] = 0;
+function check( $cond, $label ) {
+	echo ( $cond ? "  ok   " : "  FAIL " ) . $label . "\n";
+	if ( ! $cond ) {
+		++$GLOBALS['owlm_failures'];
+	}
+}

@@ -1,0 +1,741 @@
+<?php
+/**
+ * Det föreningarna ser: tävlingslista, anmälningsformulär och Mina anmälningar.
+ *
+ * Kortkoder:
+ *   [owl_tavlingar]          Lista över öppna tävlingar med anmälan.
+ *   [owl_mina_anmalningar]   Föreningens anmälningar och klubbprofil (behövs bara utan WooCommerce).
+ *
+ * @package OwlManager
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class OWLM_Frontend {
+
+	const ENDPOINT   = 'anmalningar';
+	const QUERY_ARG  = 'owlm_tavling';
+	const FLASH_TTL  = 600;
+
+	public static function init() {
+		add_action( 'init', array( __CLASS__, 'add_endpoint' ) );
+		add_shortcode( 'owl_tavlingar', array( __CLASS__, 'shortcode_competitions' ) );
+		add_shortcode( 'owl_mina_anmalningar', array( __CLASS__, 'shortcode_my_entries' ) );
+		add_action( 'template_redirect', array( __CLASS__, 'handle_post' ) );
+
+		// WooCommerce Mitt konto.
+		add_filter( 'woocommerce_account_menu_items', array( __CLASS__, 'account_menu' ) );
+		add_action( 'woocommerce_account_' . self::ENDPOINT . '_endpoint', array( __CLASS__, 'account_page' ) );
+		add_filter( 'woocommerce_get_query_vars', array( __CLASS__, 'wc_query_vars' ) );
+	}
+
+	public static function add_endpoint() {
+		add_rewrite_endpoint( self::ENDPOINT, EP_ROOT | EP_PAGES );
+	}
+
+	public static function wc_query_vars( $vars ) {
+		$vars[ self::ENDPOINT ] = self::ENDPOINT;
+		return $vars;
+	}
+
+	/**
+	 * Registreras vid behov, eftersom blockteman renderar kortkoder innan wp_enqueue_scripts körs.
+	 */
+	public static function register_assets() {
+		if ( wp_script_is( 'owlm', 'registered' ) ) {
+			return;
+		}
+		wp_register_style( 'owlm', OWLM_URL . 'assets/owlm.css', array(), OWLM_VERSION );
+		wp_register_script( 'owlm', OWLM_URL . 'assets/owlm.js', array(), OWLM_VERSION, array( 'in_footer' => true, 'strategy' => 'defer' ) );
+	}
+
+	private static function enqueue( ?array $competition = null ) {
+		self::register_assets();
+		wp_enqueue_style( 'owlm' );
+		wp_enqueue_script( 'owlm' );
+		$data = array(
+			'restUrl' => esc_url_raw( rest_url( 'owlm/v1/license/' ) ),
+			'nonce'   => wp_create_nonce( 'wp_rest' ),
+		);
+		if ( $competition ) {
+			$youth          = OWLM_Data::MODE_YOUTH === $competition['weight_mode'];
+			$data['price']  = $competition['price'];
+			$data['mode']   = $competition['weight_mode'];
+			$data['max']    = $competition['max_lifters'];
+			$data['classes'] = array(
+				'M' => array_map( 'strval', array_keys( OWLM_Data::weight_classes( 'M', $youth ) ) ),
+				'F' => array_map( 'strval', array_keys( OWLM_Data::weight_classes( 'F', $youth ) ) ),
+			);
+		}
+		static $done = false;
+		if ( $done ) {
+			return;
+		}
+		$done = true;
+		wp_add_inline_script( 'owlm', 'window.OWLM=' . wp_json_encode( $data ) . ';', 'before' );
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Kortkoder och sidor                                                 */
+	/* ------------------------------------------------------------------ */
+
+	public static function shortcode_competitions() {
+		$id = isset( $_GET[ self::QUERY_ARG ] ) ? absint( $_GET[ self::QUERY_ARG ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( $id ) {
+			$c = OWLM_Competitions::get( $id );
+			if ( $c && OWLM_Competitions::is_visible( $c ) ) {
+				return self::render_form( $c );
+			}
+		}
+		self::enqueue();
+		$list = OWLM_Competitions::visible();
+		ob_start();
+		echo '<div class="owlm">';
+		if ( ! $list ) {
+			echo '<p class="owlm-empty">Just nu finns inga tävlingar öppna för anmälan.</p>';
+		} else {
+			echo '<ul class="owlm-cards">';
+			foreach ( $list as $c ) {
+				self::render_card( $c );
+			}
+			echo '</ul>';
+		}
+		echo '</div>';
+		return ob_get_clean();
+	}
+
+	public static function shortcode_my_entries() {
+		if ( ! is_user_logged_in() ) {
+			return self::login_prompt();
+		}
+		ob_start();
+		self::account_page();
+		return ob_get_clean();
+	}
+
+	public static function account_menu( $items ) {
+		$new = array();
+		foreach ( $items as $key => $label ) {
+			$new[ $key ] = $label;
+			if ( 'dashboard' === $key ) {
+				$new[ self::ENDPOINT ] = 'Mina anmälningar';
+			}
+		}
+		if ( ! isset( $new[ self::ENDPOINT ] ) ) {
+			$new[ self::ENDPOINT ] = 'Mina anmälningar';
+		}
+		return $new;
+	}
+
+	public static function account_page() {
+		self::enqueue();
+		$user_id = get_current_user_id();
+		$entries = OWLM_Registrations::entries_for_user( $user_id );
+		echo '<div class="owlm">';
+		self::render_flash();
+		echo '<h2>Mina anmälningar</h2>';
+		if ( ! $entries ) {
+			printf( '<p>Du har inga anmälningar än. <a href="%s">Se öppna tävlingar</a>.</p>', esc_url( self::list_url() ) );
+		} else {
+			echo '<ul class="owlm-cards">';
+			foreach ( $entries as $e ) {
+				$c = OWLM_Competitions::get( $e->competition_id );
+				if ( ! $c ) {
+					continue;
+				}
+				$count  = count( OWLM_Registrations::get_lifters( $e->id ) );
+				$unpaid = OWLM_Registrations::unpaid_count( $e, $count );
+				echo '<li class="owlm-card">';
+				printf( '<h3>%s</h3>', esc_html( $c['title'] ) );
+				printf( '<p class="owlm-meta">%s</p>', esc_html( self::date_place( $c ) ) );
+				printf(
+					'<p>%d lyftare anmälda, %d betalda platser%s</p>',
+					(int) $count,
+					(int) $e->paid_slots,
+					$unpaid ? ' <span class="owlm-badge owlm-badge--warn">' . (int) $unpaid . ' obetalda</span>' : ''
+				);
+				printf(
+					'<a class="owlm-btn" href="%s">%s</a>',
+					esc_url( self::form_url( $c['id'] ) ),
+					OWLM_Competitions::is_open( $c ) ? 'Visa och ändra' : 'Visa anmälan'
+				);
+				echo '</li>';
+			}
+			echo '</ul>';
+		}
+		self::render_club_profile( $user_id );
+		echo '</div>';
+	}
+
+	private static function render_card( array $c ) {
+		$entry = is_user_logged_in() ? OWLM_Registrations::get_entry( $c['id'], get_current_user_id() ) : null;
+		$open  = OWLM_Competitions::is_open( $c );
+		echo '<li class="owlm-card">';
+		printf( '<h3>%s</h3>', esc_html( $c['title'] ) );
+		printf( '<p class="owlm-meta">%s</p>', esc_html( self::date_place( $c ) ) );
+		echo '<p class="owlm-tags">';
+		if ( isset( OWLM_Data::kinds()[ $c['kind'] ] ) ) {
+			printf( '<span class="owlm-badge">%s</span>', esc_html( OWLM_Data::kinds()[ $c['kind'] ] ) );
+		}
+		printf( '<span class="owlm-badge">%s</span>', esc_html( self::mode_short( $c['weight_mode'] ) ) );
+		if ( $c['price'] > 0 ) {
+			printf( '<span class="owlm-badge">%s kr/lyftare</span>', esc_html( self::money( $c['price'] ) ) );
+		}
+		echo $open ? '<span class="owlm-badge owlm-badge--ok">Öppen</span>' : '<span class="owlm-badge owlm-badge--muted">Stängd för ändringar</span>';
+		echo '</p>';
+		if ( $c['deadline'] ) {
+			printf( '<p class="owlm-meta">Sista anmälningsdag %s</p>', esc_html( date_i18n( 'j F Y', strtotime( $c['deadline'] ) ) ) );
+		}
+		if ( $entry ) {
+			printf( '<a class="owlm-btn" href="%s">%s</a>', esc_url( self::form_url( $c['id'] ) ), $open ? 'Visa och ändra anmälan' : 'Visa anmälan' );
+		} elseif ( $open ) {
+			printf( '<a class="owlm-btn owlm-btn--primary" href="%s">Anmäl lyftare</a>', esc_url( self::form_url( $c['id'] ) ) );
+		}
+		echo '</li>';
+	}
+
+	private static function render_form( array $c ) {
+		if ( ! is_user_logged_in() ) {
+			return self::login_prompt( self::form_url( $c['id'] ) );
+		}
+		self::enqueue( $c );
+
+		$user_id = get_current_user_id();
+		$entry   = OWLM_Registrations::get_entry( $c['id'], $user_id );
+		$open    = OWLM_Competitions::is_open( $c );
+		$flash   = self::take_flash();
+
+		$club     = $entry ? $entry->club : (string) get_user_meta( $user_id, 'owlm_club', true );
+		$contact  = $entry ? $entry->contact_name : wp_get_current_user()->display_name;
+		$phone    = $entry ? $entry->contact_phone : (string) get_user_meta( $user_id, 'owlm_phone', true );
+		$note     = $entry ? (string) $entry->note : '';
+		$teams    = $entry ? array_filter( explode( ',', (string) $entry->team_types ) ) : array();
+		$paid     = $entry ? (int) $entry->paid_slots : 0;
+		$lifters  = $entry ? array_map( 'get_object_vars', OWLM_Registrations::get_lifters( $entry->id ) ) : array();
+		$officials = $entry ? array_map( 'get_object_vars', OWLM_Registrations::get_officials( $entry->id ) ) : array();
+
+		// Visa det användaren skrev om sparandet misslyckades.
+		if ( ! empty( $flash['posted'] ) && (int) $flash['posted']['competition'] === $c['id'] ) {
+			$p       = $flash['posted'];
+			$club    = $p['club'];
+			$contact = $p['contact_name'];
+			$phone   = $p['contact_phone'];
+			$note    = $p['note'];
+			$teams   = $p['team_types'];
+			$lifters   = $p['lifters'];
+			$officials = $p['officials'] ?? array();
+		}
+		if ( ! $lifters && $open ) {
+			$lifters = array( array() );
+		}
+
+		$needs_class = OWLM_Data::MODE_NONE !== $c['weight_mode'];
+		$youth       = OWLM_Data::MODE_YOUTH === $c['weight_mode'];
+		$disabled    = $open ? '' : ' disabled';
+
+		ob_start();
+		?>
+		<div class="owlm">
+			<p><a href="<?php echo esc_url( self::list_url() ); ?>" class="owlm-back">← Alla tävlingar</a></p>
+			<header class="owlm-head">
+				<h2><?php echo esc_html( $c['title'] ); ?></h2>
+				<p class="owlm-meta"><?php echo esc_html( self::date_place( $c ) ); ?></p>
+				<?php if ( $c['description'] ) : ?>
+					<div class="owlm-desc"><?php echo wp_kses_post( wpautop( $c['description'] ) ); ?></div>
+				<?php endif; ?>
+			</header>
+
+			<?php self::render_messages( $flash ); ?>
+
+			<?php if ( ! $open ) : ?>
+				<p class="owlm-notice">Anmälan är stängd för ändringar. Kontakta arrangören om något behöver rättas.</p>
+			<?php endif; ?>
+
+			<form method="post" class="owlm-form" novalidate data-paid="<?php echo (int) $paid; ?>">
+				<?php wp_nonce_field( 'owlm_save_' . $c['id'], 'owlm_nonce' ); ?>
+				<input type="hidden" name="owlm_action" value="save">
+				<input type="hidden" name="competition" value="<?php echo (int) $c['id']; ?>">
+
+				<fieldset class="owlm-section">
+					<legend>Förening</legend>
+					<div class="owlm-grid">
+						<label>Förening<input type="text" name="club" value="<?php echo esc_attr( $club ); ?>" required autocomplete="organization"<?php echo $disabled; ?>></label>
+						<label>Kontaktperson<input type="text" name="contact_name" value="<?php echo esc_attr( $contact ); ?>" required autocomplete="name"<?php echo $disabled; ?>></label>
+						<label>Telefon<input type="tel" name="contact_phone" value="<?php echo esc_attr( $phone ); ?>" autocomplete="tel"<?php echo $disabled; ?>></label>
+					</div>
+				</fieldset>
+
+				<?php if ( '1' === $c['team_types'] && OWLM_Data::team_types() ) : ?>
+				<fieldset class="owlm-section">
+					<legend>Lag som föreningen har betalat för</legend>
+					<p class="owlm-hint">Bara som information. Vilka lyftare som ingår i laget bestäms senare.</p>
+					<div class="owlm-checks">
+						<?php foreach ( OWLM_Data::team_types() as $key => $label ) : ?>
+							<label class="owlm-check"><input type="checkbox" name="team_types[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $teams, true ) ); ?><?php echo $disabled; ?>> <?php echo esc_html( $label ); ?></label>
+						<?php endforeach; ?>
+					</div>
+				</fieldset>
+				<?php endif; ?>
+
+				<fieldset class="owlm-section">
+					<legend>Lyftare</legend>
+					<p class="owlm-hint">Skriv licensnumret så fylls namn och födelsedatum i från STF:s licenslista.</p>
+					<ol class="owlm-lifters" data-owlm-lifters>
+						<?php
+						foreach ( $lifters as $i => $l ) {
+							self::render_lifter( $i, $l, $needs_class, $youth, $open );
+						}
+						?>
+					</ol>
+					<template data-owlm-template>
+						<?php self::render_lifter( '__i__', array(), $needs_class, $youth, true ); ?>
+					</template>
+					<?php if ( $open ) : ?>
+						<button type="button" class="owlm-btn" data-owlm-add>+ Lägg till lyftare</button>
+					<?php endif; ?>
+				</fieldset>
+
+				<?php if ( '1' === $c['officials'] ) : ?>
+				<fieldset class="owlm-section">
+					<legend>Domare</legend>
+					<p class="owlm-hint">Domare anmäls kostnadsfritt.<?php echo $c['judge_discount'] > 0 ? esc_html( sprintf( ' Lyftare som också dömer får %s kr rabatt, fyll i domarnumret på lyftaren.', self::money( $c['judge_discount'] ) ) ) : ''; ?></p>
+					<ol class="owlm-lifters" data-owlm-officials>
+						<?php
+						foreach ( $officials as $i => $o ) {
+							self::render_official( $i, $o, $open );
+						}
+						?>
+					</ol>
+					<template data-owlm-official-template>
+						<?php self::render_official( '__i__', array(), true ); ?>
+					</template>
+					<?php if ( $open ) : ?>
+						<button type="button" class="owlm-btn" data-owlm-add-official>+ Lägg till domare</button>
+					<?php endif; ?>
+				</fieldset>
+				<?php endif; ?>
+
+				<datalist id="owlm-coaches">
+					<?php foreach ( array_unique( array_filter( array_column( $lifters, 'coach' ) ) ) as $coach ) : ?>
+						<option value="<?php echo esc_attr( $coach ); ?>">
+					<?php endforeach; ?>
+				</datalist>
+
+				<fieldset class="owlm-section">
+					<legend>Övrigt</legend>
+					<label>Meddelande till arrangören<textarea name="note" rows="3"<?php echo $disabled; ?>><?php echo esc_textarea( $note ); ?></textarea></label>
+				</fieldset>
+
+				<?php if ( $open ) : ?>
+				<div class="owlm-summary" data-owlm-summary aria-live="polite">
+					<div>
+						<strong data-owlm-count>0</strong> lyftare,
+						<strong><?php echo (int) $paid; ?></strong> betalda platser.
+						<span data-owlm-due></span>
+					</div>
+					<?php if ( $c['price'] > 0 && OWLM_WooCommerce::active() ) : ?>
+					<label class="owlm-extra">Köp extra platser
+						<input type="number" name="extra_slots" min="0" max="50" value="0" inputmode="numeric" data-owlm-extra>
+					</label>
+					<?php endif; ?>
+					<button type="submit" class="owlm-btn owlm-btn--primary" data-owlm-submit>Spara anmälan</button>
+				</div>
+				<?php endif; ?>
+			</form>
+		</div>
+		<?php
+		return ob_get_clean();
+	}
+
+	private static function render_lifter( $i, array $l, $needs_class, $youth, $editable ) {
+		$v = static function ( $key ) use ( $l ) {
+			return isset( $l[ $key ] ) && null !== $l[ $key ] ? (string) $l[ $key ] : '';
+		};
+		$name     = static function ( $field ) use ( $i ) {
+			return 'lifters[' . $i . '][' . $field . ']';
+		};
+		$dis      = $editable ? '' : ' disabled';
+		$gender   = $v( 'gender' ) ? $v( 'gender' ) : 'M';
+		$status   = $v( 'license_status' );
+		$ordered  = OWLM_Registrations::LICENSE_ORDERED === $status || ! empty( $l['license_ordered'] );
+		$total    = ( (int) $v( 'snatch_decl' ) && (int) $v( 'cj_decl' ) ) ? (int) $v( 'snatch_decl' ) + (int) $v( 'cj_decl' ) : '';
+		?>
+		<li class="owlm-lifter" data-owlm-lifter>
+			<input type="hidden" name="<?php echo esc_attr( $name( 'id' ) ); ?>" value="<?php echo esc_attr( $v( 'id' ) ); ?>">
+			<div class="owlm-lifter__head">
+				<span class="owlm-lifter__no" data-owlm-no></span>
+				<span class="owlm-lifter__name" data-owlm-name><?php echo esc_html( trim( $v( 'first_name' ) . ' ' . $v( 'last_name' ) ) ); ?></span>
+				<?php if ( OWLM_Registrations::LICENSE_ORDERED === $status ) : ?>
+					<span class="owlm-badge owlm-badge--warn">Licens beställd</span>
+				<?php elseif ( OWLM_Registrations::LICENSE_OK === $status ) : ?>
+					<span class="owlm-badge owlm-badge--ok">Licens OK</span>
+				<?php endif; ?>
+				<?php if ( $editable ) : ?>
+					<button type="button" class="owlm-icon" data-owlm-remove aria-label="Ta bort lyftare">✕</button>
+				<?php endif; ?>
+			</div>
+			<div class="owlm-grid">
+				<label>Licensnummer
+					<input type="text" name="<?php echo esc_attr( $name( 'license' ) ); ?>" value="<?php echo esc_attr( $v( 'license' ) ); ?>" inputmode="text" autocomplete="off" data-owlm-license<?php echo $dis; ?>>
+					<small class="owlm-license-msg" data-owlm-license-msg></small>
+				</label>
+				<label class="owlm-check owlm-check--inline"><input type="checkbox" name="<?php echo esc_attr( $name( 'license_ordered' ) ); ?>" value="1" <?php checked( $ordered ); ?><?php echo $dis; ?>> Licens beställd</label>
+				<label>Förnamn<input type="text" name="<?php echo esc_attr( $name( 'first_name' ) ); ?>" value="<?php echo esc_attr( $v( 'first_name' ) ); ?>" data-owlm-first autocomplete="off"<?php echo $dis; ?>></label>
+				<label>Efternamn<input type="text" name="<?php echo esc_attr( $name( 'last_name' ) ); ?>" value="<?php echo esc_attr( $v( 'last_name' ) ); ?>" data-owlm-last autocomplete="off"<?php echo $dis; ?>></label>
+				<label>Födelsedatum<input type="date" name="<?php echo esc_attr( $name( 'birth_date' ) ); ?>" value="<?php echo esc_attr( $v( 'birth_date' ) ); ?>" data-owlm-birth<?php echo $dis; ?>></label>
+				<label>Kön
+					<select name="<?php echo esc_attr( $name( 'gender' ) ); ?>" data-owlm-gender<?php echo $dis; ?>>
+						<option value="M" <?php selected( $gender, 'M' ); ?>>Man</option>
+						<option value="F" <?php selected( $gender, 'F' ); ?>>Kvinna</option>
+					</select>
+				</label>
+				<?php if ( $needs_class ) : ?>
+				<label>Viktklass
+					<select name="<?php echo esc_attr( $name( 'weight_class' ) ); ?>" data-owlm-class data-value="<?php echo esc_attr( $v( 'weight_class' ) ); ?>"<?php echo $dis; ?>>
+						<option value="">Välj</option>
+						<?php foreach ( array_keys( OWLM_Data::weight_classes( $gender, $youth ) ) as $label ) : ?>
+							<option value="<?php echo esc_attr( $label ); ?>" <?php selected( $v( 'weight_class' ), (string) $label ); ?>><?php echo esc_html( $label ); ?> kg</option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<?php endif; ?>
+				<label>Förening om annan<input type="text" name="<?php echo esc_attr( $name( 'club' ) ); ?>" value="<?php echo esc_attr( $v( 'club' ) ); ?>" placeholder="Samma som ovan"<?php echo $dis; ?>></label>
+			</div>
+			<div class="owlm-grid owlm-grid--kg">
+				<label>Startvikt ryck<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'snatch_decl' ) ); ?>" value="<?php echo esc_attr( $v( 'snatch_decl' ) ); ?>" inputmode="numeric" data-owlm-sn<?php echo $dis; ?>></label>
+				<label>Startvikt stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'cj_decl' ) ); ?>" value="<?php echo esc_attr( $v( 'cj_decl' ) ); ?>" inputmode="numeric" data-owlm-cj<?php echo $dis; ?>></label>
+				<label>Anmäld total<output data-owlm-total><?php echo esc_html( (string) $total ); ?></output></label>
+			</div>
+			<details class="owlm-pb"<?php echo ( $v( 'pb_snatch' ) || $v( 'pb_cj' ) || $v( 'pb_total' ) ) ? ' open' : ''; ?>>
+				<summary>Tävlingspers (visas för speakern)</summary>
+				<div class="owlm-grid owlm-grid--kg">
+					<label>PB ryck<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_snatch' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_snatch' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
+					<label>PB stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_cj' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_cj' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
+					<label>PB total<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_total' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_total' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
+				</div>
+			</details>
+			<div class="owlm-grid">
+				<label>Coach<input type="text" name="<?php echo esc_attr( $name( 'coach' ) ); ?>" value="<?php echo esc_attr( $v( 'coach' ) ); ?>" list="owlm-coaches" autocomplete="off"<?php echo $dis; ?>></label>
+				<label>Domarnummer om lyftaren också dömer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off" data-owlm-judge<?php echo $dis; ?>></label>
+			</div>
+			<label class="owlm-check"><input type="checkbox" name="<?php echo esc_attr( $name( 'out_of_competition' ) ); ?>" value="1" <?php checked( ! empty( $l['out_of_competition'] ) ); ?><?php echo $dis; ?>> Tävlar utom tävlan</label>
+		</li>
+		<?php
+	}
+
+	private static function render_official( $i, array $o, $editable ) {
+		$v    = static function ( $key ) use ( $o ) {
+			return isset( $o[ $key ] ) && null !== $o[ $key ] ? (string) $o[ $key ] : '';
+		};
+		$name = static function ( $field ) use ( $i ) {
+			return 'officials[' . $i . '][' . $field . ']';
+		};
+		$dis  = $editable ? '' : ' disabled';
+		?>
+		<li class="owlm-lifter owlm-official" data-owlm-official>
+			<input type="hidden" name="<?php echo esc_attr( $name( 'id' ) ); ?>" value="<?php echo esc_attr( $v( 'id' ) ); ?>">
+			<div class="owlm-lifter__head">
+				<span class="owlm-lifter__name"><?php echo esc_html( trim( $v( 'first_name' ) . ' ' . $v( 'last_name' ) ) ); ?></span>
+				<?php if ( $v( 'level' ) ) : ?>
+					<span class="owlm-badge"><?php echo esc_html( $v( 'level' ) ); ?></span>
+				<?php endif; ?>
+				<?php if ( $editable ) : ?>
+					<button type="button" class="owlm-icon" data-owlm-remove aria-label="Ta bort domare">✕</button>
+				<?php endif; ?>
+			</div>
+			<div class="owlm-grid">
+				<label>Domarnummer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
+				<label>Förnamn<input type="text" name="<?php echo esc_attr( $name( 'first_name' ) ); ?>" value="<?php echo esc_attr( $v( 'first_name' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
+				<label>Efternamn<input type="text" name="<?php echo esc_attr( $name( 'last_name' ) ); ?>" value="<?php echo esc_attr( $v( 'last_name' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
+				<label>E-post<input type="email" name="<?php echo esc_attr( $name( 'email' ) ); ?>" value="<?php echo esc_attr( $v( 'email' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
+				<label>Telefon<input type="tel" name="<?php echo esc_attr( $name( 'phone' ) ); ?>" value="<?php echo esc_attr( $v( 'phone' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
+				<label>Kan döma (dag/tid)<input type="text" name="<?php echo esc_attr( $name( 'availability' ) ); ?>" value="<?php echo esc_attr( $v( 'availability' ) ); ?>" placeholder="T.ex. hela lördagen"<?php echo $dis; ?>></label>
+			</div>
+		</li>
+		<?php
+	}
+
+	private static function render_club_profile( $user_id ) {
+		$club    = (string) get_user_meta( $user_id, 'owlm_club', true );
+		$logo_id = (int) get_user_meta( $user_id, 'owlm_logo_id', true );
+		?>
+		<form method="post" enctype="multipart/form-data" class="owlm-form owlm-section owlm-profile">
+			<h3>Föreningsprofil</h3>
+			<?php wp_nonce_field( 'owlm_profile', 'owlm_nonce' ); ?>
+			<input type="hidden" name="owlm_action" value="profile">
+			<div class="owlm-grid">
+				<label>Förening<input type="text" name="club" value="<?php echo esc_attr( $club ); ?>" autocomplete="organization"></label>
+				<label>Telefon<input type="tel" name="phone" value="<?php echo esc_attr( (string) get_user_meta( $user_id, 'owlm_phone', true ) ); ?>" autocomplete="tel"></label>
+			</div>
+			<div class="owlm-logo">
+				<?php if ( $logo_id ) : ?>
+					<?php echo wp_get_attachment_image( $logo_id, 'thumbnail', false, array( 'alt' => 'Klubblogga' ) ); ?>
+				<?php endif; ?>
+				<label>Klubblogga (PNG, helst kvadratisk)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
+			</div>
+			<button type="submit" class="owlm-btn">Spara profil</button>
+		</form>
+		<?php
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Formulärhantering                                                   */
+	/* ------------------------------------------------------------------ */
+
+	public static function handle_post() {
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || empty( $_POST['owlm_action'] ) ) {
+			return;
+		}
+		if ( ! is_user_logged_in() ) {
+			wp_safe_redirect( wp_login_url() );
+			exit;
+		}
+		$action = sanitize_key( $_POST['owlm_action'] );
+		if ( 'profile' === $action ) {
+			self::save_profile();
+		} elseif ( 'save' === $action ) {
+			self::save_entry();
+		}
+	}
+
+	private static function save_profile() {
+		check_admin_referer( 'owlm_profile', 'owlm_nonce' );
+		$user_id = get_current_user_id();
+		update_user_meta( $user_id, 'owlm_club', sanitize_text_field( wp_unslash( $_POST['club'] ?? '' ) ) );
+		update_user_meta( $user_id, 'owlm_phone', sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) ) );
+
+		$messages = array( 'ok' => array( 'Profilen är sparad.' ) );
+		if ( ! empty( $_FILES['logo']['name'] ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			require_once ABSPATH . 'wp-admin/includes/media.php';
+			require_once ABSPATH . 'wp-admin/includes/image.php';
+			$id = media_handle_upload(
+				'logo',
+				0,
+				array(),
+				array(
+					'test_form' => false,
+					'mimes'     => array(
+						'png'      => 'image/png',
+						'jpg|jpeg' => 'image/jpeg',
+						'webp'     => 'image/webp',
+					),
+				)
+			);
+			if ( is_wp_error( $id ) ) {
+				$messages = array( 'error' => array( 'Loggan kunde inte laddas upp: ' . $id->get_error_message() ) );
+			} else {
+				$old = (int) get_user_meta( $user_id, 'owlm_logo_id', true );
+				update_user_meta( $user_id, 'owlm_logo_id', $id );
+				if ( $old && $old !== $id ) {
+					wp_delete_attachment( $old, true );
+				}
+			}
+		}
+		self::set_flash( $messages );
+		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url() );
+		exit;
+	}
+
+	private static function save_entry() {
+		$competition_id = absint( $_POST['competition'] ?? 0 );
+		check_admin_referer( 'owlm_save_' . $competition_id, 'owlm_nonce' );
+
+		$c        = OWLM_Competitions::get( $competition_id );
+		$redirect = self::form_url( $competition_id );
+		if ( ! $c || ! OWLM_Competitions::is_open( $c ) ) {
+			self::set_flash( array( 'error' => array( 'Anmälan till den här tävlingen är stängd.' ) ) );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
+		$user_id = get_current_user_id();
+		$raw     = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- saneras fält för fält nedan.
+		$types   = array_intersect( (array) ( $raw['team_types'] ?? array() ), array_keys( OWLM_Data::team_types() ) );
+		$entry_data = array(
+			'club'          => sanitize_text_field( $raw['club'] ?? '' ),
+			'contact_name'  => sanitize_text_field( $raw['contact_name'] ?? '' ),
+			'contact_phone' => sanitize_text_field( $raw['contact_phone'] ?? '' ),
+			'team_types'    => array_values( $types ),
+			'note'          => sanitize_textarea_field( $raw['note'] ?? '' ),
+		);
+		$rows  = is_array( $raw['lifters'] ?? null ) ? $raw['lifters'] : array();
+		$extra = max( 0, min( 50, absint( $raw['extra_slots'] ?? 0 ) ) );
+
+		list( $lifters, $row_errors ) = OWLM_Registrations::validate_lifters( $c, $rows );
+
+		$officials      = array();
+		$official_errors = array();
+		if ( '1' === $c['officials'] ) {
+			$orows = is_array( $raw['officials'] ?? null ) ? $raw['officials'] : array();
+			list( $officials, $official_errors ) = OWLM_Registrations::validate_officials( $orows );
+		}
+
+		$errors = array();
+		if ( '' === $entry_data['club'] ) {
+			$errors[] = 'Fyll i föreningens namn.';
+		}
+		if ( '' === $entry_data['contact_name'] ) {
+			$errors[] = 'Fyll i kontaktperson.';
+		}
+		foreach ( $row_errors as $n => $errs ) {
+			foreach ( $errs as $err ) {
+				$errors[] = $n ? sprintf( 'Lyftare %d: %s', $n, $err ) : $err;
+			}
+		}
+
+		foreach ( $official_errors as $n => $errs ) {
+			foreach ( $errs as $err ) {
+				$errors[] = sprintf( 'Domare %d: %s', $n, $err );
+			}
+		}
+
+		if ( $errors ) {
+			$posted                = $entry_data;
+			$posted['officials']   = $officials;
+			$posted['competition'] = $competition_id;
+			$posted['lifters']     = array_map(
+				static function ( $l ) {
+					$l['license_ordered'] = OWLM_Registrations::LICENSE_ORDERED === $l['license_status'];
+					return $l;
+				},
+				$lifters
+			);
+			self::set_flash( array( 'error' => $errors, 'posted' => $posted ) );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
+		$entry_id = OWLM_Registrations::upsert_entry( $competition_id, $user_id, $entry_data );
+		OWLM_Registrations::save_lifters( $entry_id, $competition_id, $entry_data['club'], $lifters );
+		if ( '1' === $c['officials'] ) {
+			OWLM_Registrations::save_officials( $entry_id, $competition_id, $officials );
+		}
+		foreach ( array( 'owlm_club' => 'club', 'owlm_phone' => 'contact_phone' ) as $meta => $field ) {
+			if ( ! get_user_meta( $user_id, $meta, true ) && '' !== $entry_data[ $field ] ) {
+				update_user_meta( $user_id, $meta, $entry_data[ $field ] );
+			}
+		}
+
+		$entry = OWLM_Registrations::get_entry_by_id( $entry_id );
+		$due   = OWLM_Registrations::unpaid_count( $entry, count( $lifters ) ) + $extra;
+
+		do_action( 'owlm_entry_saved', $entry, $c, $lifters );
+
+		if ( $due > 0 ) {
+			if ( $c['price'] <= 0 ) {
+				// Gratis tävling: platserna räknas som betalda direkt.
+				OWLM_Registrations::add_paid_slots( $entry_id, $due );
+			} elseif ( OWLM_WooCommerce::active() ) {
+				$url = OWLM_WooCommerce::checkout_for( $entry, $c, $due );
+				if ( $url ) {
+					wp_safe_redirect( $url );
+					exit;
+				}
+				self::set_flash( array( 'error' => array( 'Anmälan är sparad men betalningen kunde inte startas. Försök igen eller kontakta arrangören.' ) ) );
+				wp_safe_redirect( $redirect );
+				exit;
+			} else {
+				self::set_flash( array( 'ok' => array( sprintf( 'Anmälan är sparad. %d lyftare väntar på betalning, arrangören hör av sig.', $due ) ) ) );
+				wp_safe_redirect( $redirect );
+				exit;
+			}
+		}
+
+		self::set_flash( array( 'ok' => array( 'Anmälan är sparad.' ) ) );
+		wp_safe_redirect( $redirect );
+		exit;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Hjälpfunktioner                                                     */
+	/* ------------------------------------------------------------------ */
+
+	public static function list_url() {
+		$page = (int) get_option( 'owlm_page_id' );
+		return $page ? get_permalink( $page ) : home_url( '/' );
+	}
+
+	public static function form_url( $competition_id ) {
+		return add_query_arg( self::QUERY_ARG, (int) $competition_id, self::list_url() );
+	}
+
+	private static function login_prompt( $redirect = '' ) {
+		self::enqueue();
+		$redirect = $redirect ? $redirect : self::list_url();
+		$account  = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : wp_registration_url();
+		return sprintf(
+			'<div class="owlm"><p class="owlm-notice">Logga in för att anmäla lyftare och se din anmälan.</p><p><a class="owlm-btn owlm-btn--primary" href="%s">Logga in</a> <a class="owlm-btn" href="%s">Skapa konto</a></p></div>',
+			esc_url( wp_login_url( $redirect ) ),
+			esc_url( $account )
+		);
+	}
+
+	private static function date_place( array $c ) {
+		$parts = array();
+		if ( $c['date'] ) {
+			$d = date_i18n( 'j F Y', strtotime( $c['date'] ) );
+			if ( $c['end_date'] && $c['end_date'] !== $c['date'] ) {
+				$d = date_i18n( 'j M', strtotime( $c['date'] ) ) . '–' . date_i18n( 'j M Y', strtotime( $c['end_date'] ) );
+			}
+			$parts[] = $d;
+		}
+		foreach ( array( 'site', 'city' ) as $k ) {
+			if ( $c[ $k ] ) {
+				$parts[] = $c[ $k ];
+			}
+		}
+		return implode( ' · ', $parts );
+	}
+
+	private static function mode_short( $mode ) {
+		$map = array(
+			OWLM_Data::MODE_CLASSES => 'Viktklasser',
+			OWLM_Data::MODE_NONE    => 'Klassfast',
+			OWLM_Data::MODE_YOUTH   => 'Ungdom',
+			OWLM_Data::MODE_OPEN    => 'Fri invägning',
+		);
+		return $map[ $mode ] ?? '';
+	}
+
+	public static function money( $amount ) {
+		return number_format_i18n( (float) $amount, floor( $amount ) == $amount ? 0 : 2 ); // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual
+	}
+
+	private static function flash_key() {
+		return 'owlm_flash_' . get_current_user_id();
+	}
+
+	private static function set_flash( array $data ) {
+		set_transient( self::flash_key(), $data, self::FLASH_TTL );
+	}
+
+	private static function take_flash() {
+		$data = get_transient( self::flash_key() );
+		if ( false !== $data ) {
+			delete_transient( self::flash_key() );
+		}
+		return is_array( $data ) ? $data : array();
+	}
+
+	private static function render_flash() {
+		self::render_messages( self::take_flash() );
+	}
+
+	private static function render_messages( array $flash ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( isset( $_GET['owlm_betald'] ) ) {
+			$flash['ok'][] = 'Tack! Betalningen är registrerad.';
+		}
+		foreach ( array( 'error' => 'owlm-msg--error', 'ok' => 'owlm-msg--ok' ) as $type => $class ) {
+			if ( empty( $flash[ $type ] ) ) {
+				continue;
+			}
+			printf( '<div class="owlm-msg %s" role="%s"><ul>', esc_attr( $class ), 'error' === $type ? 'alert' : 'status' );
+			foreach ( (array) $flash[ $type ] as $msg ) {
+				printf( '<li>%s</li>', esc_html( $msg ) );
+			}
+			echo '</ul></div>';
+		}
+	}
+}
