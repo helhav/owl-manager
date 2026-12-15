@@ -73,32 +73,43 @@ class OWLM_Xlsx {
 	 * @param array  $bold_rows Radindex (från 0) som ska vara feta.
 	 */
 	public static function write( $path, $title, array $rows, array $bold_rows = array() ) {
+		self::write_book(
+			$path,
+			array(
+				array(
+					'title' => $title,
+					'rows'  => $rows,
+					'bold'  => $bold_rows,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Skriver en xlsx med flera blad.
+	 *
+	 * @param string $path   Sökväg att skriva till.
+	 * @param array  $sheets Lista med array( 'title' => ..., 'rows' => ..., 'bold' => radindex, 'widths' => kolumnbredder ).
+	 */
+	public static function write_book( $path, array $sheets ) {
 		$zip = new ZipArchive();
 		if ( true !== $zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
 			throw new RuntimeException( 'Kunde inte skapa exportfilen.' );
 		}
 
-		$sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-			. '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
-		foreach ( array_values( $rows ) as $ri => $row ) {
-			$rn     = $ri + 1;
-			$style  = in_array( $ri, $bold_rows, true ) ? ' s="1"' : '';
-			$sheet .= '<row r="' . $rn . '">';
-			foreach ( array_values( $row ) as $ci => $val ) {
-				if ( null === $val || '' === $val ) {
-					continue;
-				}
-				$ref = self::col_letter( $ci ) . $rn;
-				if ( is_int( $val ) || is_float( $val ) ) {
-					$sheet .= '<c r="' . $ref . '"' . $style . '><v>' . $val . '</v></c>';
-				} else {
-					$sheet .= '<c r="' . $ref . '" t="inlineStr"' . $style . '><is><t xml:space="preserve">'
-						. self::esc( (string) $val ) . '</t></is></c>';
-				}
-			}
-			$sheet .= '</row>';
+		$overrides = '';
+		$entries   = '';
+		$rels      = '';
+		$used      = array();
+		foreach ( array_values( $sheets ) as $i => $sheet ) {
+			$n     = $i + 1;
+			$title = self::sheet_title( (string) ( $sheet['title'] ?? 'Blad' . $n ), $used );
+			$zip->addFromString( 'xl/worksheets/sheet' . $n . '.xml', self::sheet_xml( $sheet['rows'] ?? array(), $sheet['bold'] ?? array(), $sheet['widths'] ?? array() ) );
+			$overrides .= '<Override PartName="/xl/worksheets/sheet' . $n . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+			$entries   .= '<sheet name="' . self::esc( $title ) . '" sheetId="' . $n . '" r:id="rId' . $n . '"/>';
+			$rels      .= '<Relationship Id="rId' . $n . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $n . '.xml"/>';
 		}
-		$sheet .= '</sheetData></worksheet>';
+		$styles_id = count( $sheets ) + 1;
 
 		$zip->addFromString(
 			'[Content_Types].xml',
@@ -107,7 +118,7 @@ class OWLM_Xlsx {
 			. '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
 			. '<Default Extension="xml" ContentType="application/xml"/>'
 			. '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-			. '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+			. $overrides
 			. '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
 			. '</Types>'
 		);
@@ -122,14 +133,14 @@ class OWLM_Xlsx {
 			'xl/workbook.xml',
 			'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 			. '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-			. '<sheets><sheet name="' . self::esc( mb_substr( $title, 0, 31 ) ) . '" sheetId="1" r:id="rId1"/></sheets></workbook>'
+			. '<sheets>' . $entries . '</sheets></workbook>'
 		);
 		$zip->addFromString(
 			'xl/_rels/workbook.xml.rels',
 			'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 			. '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-			. '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-			. '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+			. $rels
+			. '<Relationship Id="rId' . $styles_id . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
 			. '</Relationships>'
 		);
 		$zip->addFromString(
@@ -144,8 +155,56 @@ class OWLM_Xlsx {
 			. '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
 			. '</styleSheet>'
 		);
-		$zip->addFromString( 'xl/worksheets/sheet1.xml', $sheet );
 		$zip->close();
+	}
+
+	private static function sheet_xml( array $rows, array $bold_rows, array $widths ) {
+		$xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+			. '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+		if ( $widths ) {
+			$xml .= '<cols>';
+			foreach ( array_values( $widths ) as $ci => $w ) {
+				$xml .= '<col min="' . ( $ci + 1 ) . '" max="' . ( $ci + 1 ) . '" width="' . (float) $w . '" customWidth="1"/>';
+			}
+			$xml .= '</cols>';
+		}
+		$xml .= '<sheetData>';
+		foreach ( array_values( $rows ) as $ri => $row ) {
+			$rn    = $ri + 1;
+			$style = in_array( $ri, $bold_rows, true ) ? ' s="1"' : '';
+			$xml  .= '<row r="' . $rn . '">';
+			foreach ( array_values( $row ) as $ci => $val ) {
+				if ( null === $val || '' === $val ) {
+					continue;
+				}
+				$ref = self::col_letter( $ci ) . $rn;
+				if ( is_int( $val ) || is_float( $val ) ) {
+					$xml .= '<c r="' . $ref . '"' . $style . '><v>' . $val . '</v></c>';
+				} elseif ( is_bool( $val ) ) {
+					$xml .= '<c r="' . $ref . '" t="b"' . $style . '><v>' . ( $val ? 1 : 0 ) . '</v></c>';
+				} else {
+					$xml .= '<c r="' . $ref . '" t="inlineStr"' . $style . '><is><t xml:space="preserve">'
+						. self::esc( (string) $val ) . '</t></is></c>';
+				}
+			}
+			$xml .= '</row>';
+		}
+		return $xml . '</sheetData></worksheet>';
+	}
+
+	/**
+	 * Excel tillåter högst 31 tecken och unika namn utan vissa tecken.
+	 */
+	private static function sheet_title( $title, array &$used ) {
+		$title = trim( preg_replace( '#[\\\\/?*\[\]:]#u', '', $title ) );
+		$title = '' === $title ? 'Blad' : mb_substr( $title, 0, 31 );
+		$base  = $title;
+		$n     = 2;
+		while ( isset( $used[ mb_strtolower( $title ) ] ) ) {
+			$title = mb_substr( $base, 0, 28 ) . ' ' . $n++;
+		}
+		$used[ mb_strtolower( $title ) ] = true;
+		return $title;
 	}
 
 	/**

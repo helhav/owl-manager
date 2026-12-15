@@ -155,6 +155,7 @@ class OWLM_Frontend {
 					(int) $e->paid_slots,
 					$unpaid ? ' <span class="owlm-badge owlm-badge--warn">' . (int) $unpaid . ' obetalda</span>' : ''
 				);
+				self::render_schedule( $c, $e );
 				printf(
 					'<a class="owlm-btn" href="%s">%s</a>',
 					esc_url( self::form_url( $c['id'] ) ),
@@ -166,6 +167,103 @@ class OWLM_Frontend {
 		}
 		self::render_club_profile( $user_id );
 		echo '</div>';
+	}
+
+	/**
+	 * Föreningens grupper, klovarpass och domarpass, när Helena har publicerat körschemat.
+	 */
+	private static function render_schedule( array $c, $entry ) {
+		$settings = OWLM_Schedule::settings( $c['id'] );
+		if ( empty( $settings['published'] ) ) {
+			return;
+		}
+		$sessions = OWLM_Schedule::sessions( $c['id'] );
+		if ( ! $sessions ) {
+			return;
+		}
+		$by_id = array();
+		foreach ( $sessions as $x ) {
+			$by_id[ (int) $x->id ] = $x;
+		}
+		$when = static function ( $x ) {
+			$parts = array();
+			if ( $x->weighin_at ) {
+				$parts[] = 'invägning ' . OWLM_Schedule::time_of( $x->weighin_at );
+			}
+			if ( $x->start_at ) {
+				$parts[] = 'start ' . OWLM_Schedule::time_of( $x->start_at );
+			}
+			return implode( ', ', $parts );
+		};
+
+		echo '<details class="owlm-schedule-box" open><summary>Körschema</summary>';
+		$day = '';
+		foreach ( $sessions as $x ) {
+			if ( $x->start_at ) {
+				$day = date_i18n( 'l j F', strtotime( (string) $x->start_at ) );
+				break;
+			}
+		}
+		if ( $day ) {
+			printf( '<p class="owlm-meta">%s</p>', esc_html( ucfirst( $day ) ) );
+		}
+
+		$groups = array();
+		foreach ( OWLM_Registrations::get_lifters( $entry->id ) as $l ) {
+			$groups[ (int) $l->session_id ][] = $l->first_name . ' ' . $l->last_name;
+		}
+		echo '<ul class="owlm-schedule-list">';
+		foreach ( $sessions as $x ) {
+			if ( empty( $groups[ (int) $x->id ] ) ) {
+				continue;
+			}
+			printf( '<li><strong>%s</strong> (%s): %s</li>', esc_html( $x->name ), esc_html( $when( $x ) ), esc_html( implode( ', ', $groups[ (int) $x->id ] ) ) );
+		}
+		if ( ! empty( $groups[0] ) ) {
+			printf( '<li>Ännu utan grupp: %s</li>', esc_html( implode( ', ', $groups[0] ) ) );
+		}
+		echo '</ul>';
+
+		$loaders = array();
+		foreach ( $sessions as $x ) {
+			$n = (int) ( $x->loaders[ $entry->club ] ?? 0 );
+			if ( $n ) {
+				$loaders[] = sprintf( '%d i %s (start %s)', $n, $x->name, OWLM_Schedule::time_of( $x->start_at ) );
+			}
+		}
+		if ( $loaders ) {
+			printf( '<p><strong>Klovare:</strong> Ni ställer %s.</p>', esc_html( implode( ', ', $loaders ) ) );
+		}
+
+		$roles = OWLM_Schedule::roles();
+		$mine  = array();
+		foreach ( OWLM_Schedule::pool( $c['id'] ) as $label => $p ) {
+			if ( OWLM_Data::fold( $p['club'] ) !== OWLM_Data::fold( $entry->club ) ) {
+				continue;
+			}
+			$passes = array();
+			foreach ( $sessions as $x ) {
+				foreach ( $x->officials as $role => $name ) {
+					if ( $name !== $label ) {
+						continue;
+					}
+					$weighin  = in_array( $role, array( 'weighin1', 'weighin2' ), true );
+					$time     = OWLM_Schedule::time_of( $weighin ? $x->weighin_at : $x->start_at );
+					$passes[] = sprintf( '%s %s%s', $roles[ $role ][0] ?? $role, $x->name, $time ? ' kl ' . $time : '' );
+				}
+			}
+			if ( $passes ) {
+				$mine[] = sprintf( '%s %s: %s', $p['first_name'], $p['last_name'], implode( ', ', $passes ) );
+			}
+		}
+		if ( $mine ) {
+			echo '<p><strong>Domare:</strong></p><ul class="owlm-schedule-list">';
+			foreach ( $mine as $line ) {
+				printf( '<li>%s</li>', esc_html( $line ) );
+			}
+			echo '</ul>';
+		}
+		echo '</details>';
 	}
 
 	private static function render_card( array $c ) {

@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class OWLM_Install {
 
-	const DB_VERSION = '3';
+	const DB_VERSION = '4';
 
 	public static function tables() {
 		global $wpdb;
@@ -19,6 +19,7 @@ class OWLM_Install {
 			'licenses'  => $wpdb->prefix . 'owlm_licenses',
 			'officials' => $wpdb->prefix . 'owlm_officials',
 			'judges'    => $wpdb->prefix . 'owlm_judges',
+			'sessions'  => $wpdb->prefix . 'owlm_sessions',
 		);
 	}
 
@@ -87,12 +88,14 @@ class OWLM_Install {
 				judge_nr varchar(32) NOT NULL DEFAULT '',
 				instagram varchar(64) NOT NULL DEFAULT '',
 				song varchar(255) NOT NULL DEFAULT '',
+				session_id bigint(20) unsigned NULL,
 				sort_order int(11) NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				KEY entry_id (entry_id),
-				KEY competition_id (competition_id)
+				KEY competition_id (competition_id),
+				KEY session_id (session_id)
 			) $charset;"
 		);
 
@@ -141,6 +144,27 @@ class OWLM_Install {
 				club varchar(191) NOT NULL DEFAULT '',
 				district varchar(100) NOT NULL DEFAULT '',
 				PRIMARY KEY  (judge_nr)
+			) $charset;"
+		);
+
+		// Grupper (sessions i OWLCMS) med tider, funktionärer och klovare.
+		dbDelta(
+			"CREATE TABLE {$t['sessions']} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				competition_id bigint(20) unsigned NOT NULL,
+				name varchar(32) NOT NULL DEFAULT '',
+				gender char(1) NOT NULL DEFAULT '',
+				platform varchar(20) NOT NULL DEFAULT '',
+				description varchar(191) NOT NULL DEFAULT '',
+				weighin_at datetime NULL,
+				start_at datetime NULL,
+				officials text NULL,
+				loaders text NULL,
+				sort_order int(11) NOT NULL DEFAULT 0,
+				created_at datetime NOT NULL,
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				KEY competition_id (competition_id)
 			) $charset;"
 		);
 

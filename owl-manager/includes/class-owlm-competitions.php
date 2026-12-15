@@ -226,7 +226,8 @@ class OWLM_Competitions {
 			$speaker   = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export_speaker&competition=' . $post->ID ), 'owlm_export_' . $post->ID );
 			echo '<a class="button" href="' . esc_url( $officials ) . '">Ladda ner domare</a> ';
 			echo '<a class="button" href="' . esc_url( $speaker ) . '">Ladda ner speakerlista</a> ';
-			echo '<a class="button" href="' . esc_url( $list ) . '">Visa anmälda</a></p>';
+			echo '<a class="button" href="' . esc_url( $list ) . '">Visa anmälda</a> ';
+			echo '<a class="button" href="' . esc_url( OWLM_Schedule_Admin::url( $post->ID ) ) . '">Körschema</a></p>';
 		}
 	}
 

@@ -108,3 +108,8 @@
 .owlm-whatsapp { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .9rem 1rem; margin: 0 0 1rem; border-radius: var(--owlm-radius); background: #effaf1; border: 1px solid #25d366; }
 .owlm-whatsapp p { margin: 0; flex: 1 1 240px; }
 .owlm-btn--whatsapp { background: #25d366; border-color: #25d366; color: #0b2e13; }
+
+.owlm-schedule-box { border-top: 1px solid var(--owlm-border); padding-top: .5rem; margin-top: .3rem; }
+.owlm-schedule-box summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.owlm-schedule-list { margin: .3rem 0 .6rem 1.1rem; padding: 0; font-size: .95rem; }
+.owlm-schedule-list li { margin-bottom: .25rem; }

@@ -1,0 +1,690 @@
+<?php
+/**
+ * Körschema: grupper med tider, klovare per förening och domarschema.
+ *
+ * Planeringsfunktionerna (plan_*) är rena och arbetar på vanliga arrayer så att de kan testas
+ * utan WordPress. Resten läser och skriver databasen.
+ *
+ * @package OwlManager
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class OWLM_Schedule {
+
+	const META = '_owlm_schedule';
+
+	/**
+	 * Funktionärsroller. Nyckel => array( svensk etikett, rubrik i OWLCMS gruppblad ).
+	 * Rubrikerna är exakt de som OWLCMS 68 skriver i sin egen registreringsfil.
+	 */
+	public static function roles() {
+		return apply_filters(
+			'owlm_roles',
+			array(
+				'ref2'        => array( 'Huvuddomare', 'Referee 2' ),
+				'ref1'        => array( 'Sidodomare 1', 'Referee 1' ),
+				'ref3'        => array( 'Sidodomare 2', 'Referee 3' ),
+				'marshal'     => array( 'CM 1', 'Marshal' ),
+				'marshal2'    => array( 'CM 2', 'Marshal 2' ),
+				'announcer'   => array( 'Speaker', 'Announcer' ),
+				'timekeeper'  => array( 'Tidtagare', 'Timekeeper' ),
+				'tc1'         => array( 'Teknisk kontrollant', 'Technical Controller' ),
+				'tc2'         => array( 'Teknisk kontrollant 2', 'Technical Controller 2' ),
+				'weighin1'    => array( 'Invägning 1', 'Weigh-In 1' ),
+				'weighin2'    => array( 'Invägning 2', 'Weigh-In 2' ),
+				'jury1'       => array( 'Jury 1', 'Jury 1' ),
+				'jury2'       => array( 'Jury 2', 'Jury 2' ),
+				'jury3'       => array( 'Jury 3', 'Jury 3' ),
+				'reserve'     => array( 'Reservdomare', 'Reserve' ),
+				'doctor'      => array( 'Läkare', 'Doctor' ),
+				'director'    => array( 'Tävlingsledare', 'Competition Director' ),
+			)
+		);
+	}
+
+	/** Kolumnordningen i OWLCMS gruppblad (Sessions). */
+	const OWLCMS_SESSION_HEADERS = array(
+		'Session', 'Platform', 'Description', 'Weigh-in Time', 'Start Time',
+		'Weigh-In 1', 'Weigh-In 2', 'Announcer', 'Marshal', 'Marshal 2', 'Timekeeper',
+		'Technical Controller', 'Technical Controller 2', 'Technical Controller 3',
+		'Referee 1', 'Referee 2', 'Referee 3', 'Jury 1', 'Jury 2', 'Jury 3', 'Jury 4', 'Jury 5',
+		'Reserve', 'Masters', 'Reserve Jury', 'Doctor', 'Competition Director',
+	);
+
+	public static function default_settings() {
+		return array(
+			'group_size'         => 10,
+			'first_start'        => '',
+			'minutes_per_lifter' => 9,
+			'pause'              => 10,
+			'weighin_before'     => 120,
+			'platform'           => 'A',
+			'order'              => 'alternate',
+			'loaders_per_group'  => 4,
+			'loaders_per_club'   => 2,
+			'roles'              => array( 'ref2', 'ref1', 'ref3', 'marshal', 'marshal2', 'announcer', 'tc1', 'weighin1', 'weighin2' ),
+			'published'          => 0,
+		);
+	}
+
+	public static function orders() {
+		return array(
+			'alternate'   => 'Varannan dam- och herrgrupp (F1, M1, F2 ...)',
+			'women_first' => 'Alla damgrupper först',
+			'men_first'   => 'Alla herrgrupper först',
+		);
+	}
+
+	public static function settings( $competition_id ) {
+		$saved = get_post_meta( $competition_id, self::META, true );
+		return array_merge( self::default_settings(), is_array( $saved ) ? $saved : array() );
+	}
+
+	public static function sanitize_settings( array $in, array $c = array() ) {
+		$d   = self::default_settings();
+		$out = array(
+			'group_size'         => max( 1, min( 40, (int) ( $in['group_size'] ?? $d['group_size'] ) ) ),
+			'first_start'        => self::clean_datetime( $in['first_start'] ?? '' ),
+			'minutes_per_lifter' => max( 1, min( 60, (int) ( $in['minutes_per_lifter'] ?? $d['minutes_per_lifter'] ) ) ),
+			'pause'              => max( 0, min( 240, (int) ( $in['pause'] ?? $d['pause'] ) ) ),
+			'weighin_before'     => max( 0, min( 480, (int) ( $in['weighin_before'] ?? $d['weighin_before'] ) ) ),
+			'platform'           => mb_substr( sanitize_text_field( $in['platform'] ?? $d['platform'] ), 0, 20 ),
+			'order'              => array_key_exists( $in['order'] ?? '', self::orders() ) ? $in['order'] : $d['order'],
+			'loaders_per_group'  => max( 0, min( 20, (int) ( $in['loaders_per_group'] ?? $d['loaders_per_group'] ) ) ),
+			'loaders_per_club'   => max( 1, min( 20, (int) ( $in['loaders_per_club'] ?? $d['loaders_per_club'] ) ) ),
+			'roles'              => array_values( array_intersect( array_keys( self::roles() ), (array) ( $in['roles'] ?? array() ) ) ),
+			'published'          => empty( $in['published'] ) ? 0 : 1,
+		);
+		if ( '' === $out['platform'] ) {
+			$out['platform'] = $d['platform'];
+		}
+		return $out;
+	}
+
+	public static function clean_datetime( $value ) {
+		$value = str_replace( 'T', ' ', trim( (string) $value ) );
+		if ( preg_match( '/^(\d{4}-\d{2}-\d{2}) (\d{1,2}):(\d{2})/', $value, $m ) ) {
+			return sprintf( '%s %02d:%s', $m[1], $m[2], $m[3] );
+		}
+		return '';
+	}
+
+	/* ------------------------------------------------------------------
+	 * Planering (rena funktioner).
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Delar in lyftare i grupper per kön efter anmäld total, lägst först.
+	 *
+	 * @param array $lifters Varje lyftare: array( 'id', 'gender', 'total' ).
+	 * @param array $s       Inställningar (group_size, order).
+	 * @return array Grupper i startordning: array( 'name', 'gender', 'lifter_ids' ).
+	 */
+	public static function plan_groups( array $lifters, array $s ) {
+		$size     = max( 1, (int) $s['group_size'] );
+		$by_sex   = array( 'F' => array(), 'M' => array() );
+		foreach ( $lifters as $l ) {
+			$g              = 'F' === strtoupper( (string) $l['gender'] ) ? 'F' : 'M';
+			$by_sex[ $g ][] = $l;
+		}
+		$groups = array( 'F' => array(), 'M' => array() );
+		foreach ( $by_sex as $g => $list ) {
+			if ( ! $list ) {
+				continue;
+			}
+			usort(
+				$list,
+				static function ( $a, $b ) {
+					return array( (int) $a['total'], (int) $a['id'] ) <=> array( (int) $b['total'], (int) $b['id'] );
+				}
+			);
+			// Jämnt stora grupper: 23 lyftare med max 10 blir 8 + 8 + 7, inte 10 + 10 + 3.
+			$count = (int) ceil( count( $list ) / $size );
+			$base  = intdiv( count( $list ), $count );
+			$extra = count( $list ) % $count;
+			$pos   = 0;
+			for ( $i = 0; $i < $count; $i++ ) {
+				// De större grupperna läggs sist, där de starkaste lyftarna finns.
+				$n                = $base + ( $i >= $count - $extra ? 1 : 0 );
+				$groups[ $g ][]   = array(
+					'name'       => $g . ( $i + 1 ),
+					'gender'     => $g,
+					'lifter_ids' => array_map( 'intval', array_column( array_slice( $list, $pos, $n ), 'id' ) ),
+				);
+				$pos += $n;
+			}
+		}
+
+		$order = $s['order'] ?? 'alternate';
+		if ( 'women_first' === $order ) {
+			return array_merge( $groups['F'], $groups['M'] );
+		}
+		if ( 'men_first' === $order ) {
+			return array_merge( $groups['M'], $groups['F'] );
+		}
+		$out = array();
+		$max = max( count( $groups['F'] ), count( $groups['M'] ) );
+		for ( $i = 0; $i < $max; $i++ ) {
+			foreach ( array( 'F', 'M' ) as $g ) {
+				if ( isset( $groups[ $g ][ $i ] ) ) {
+					$out[] = $groups[ $g ][ $i ];
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Räknar fram start- och invägningstider. Varje grupp tar antal lyftare gånger
+	 * minuter per lyftare, plus paus. Starttider avrundas uppåt till närmaste 5 minuter.
+	 *
+	 * @param array $counts Antal lyftare per grupp, i startordning.
+	 * @return array Per grupp: array( 'start_at' => 'Y-m-d H:i', 'weighin_at' => 'Y-m-d H:i' ).
+	 */
+	public static function plan_times( array $counts, array $s ) {
+		$first = self::clean_datetime( $s['first_start'] ?? '' );
+		if ( '' === $first ) {
+			return array_fill( 0, count( $counts ), array( 'start_at' => '', 'weighin_at' => '' ) );
+		}
+		$tz  = new DateTimeZone( 'UTC' );
+		$t   = new DateTimeImmutable( $first, $tz );
+		$out = array();
+		foreach ( array_values( $counts ) as $n ) {
+			$out[] = array(
+				'start_at'   => $t->format( 'Y-m-d H:i' ),
+				'weighin_at' => $t->modify( '-' . (int) $s['weighin_before'] . ' minutes' )->format( 'Y-m-d H:i' ),
+			);
+			$minutes = max( 1, (int) $n ) * (int) $s['minutes_per_lifter'] + (int) $s['pause'];
+			$t       = $t->modify( '+' . $minutes . ' minutes' );
+			$rest    = ( 5 - ( (int) $t->format( 'i' ) % 5 ) ) % 5;
+			$t       = $t->modify( '+' . $rest . ' minutes' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Fördelar klovare. Föreningar som inte har egna lyftare i gruppen och som haft minst
+	 * klovarpass hittills väljs först.
+	 *
+	 * @param array $sessions Varje grupp: array( 'id', 'clubs' => föreningar med lyftare i gruppen ).
+	 * @param array $clubs    Alla föreningar som är anmälda.
+	 * @return array session_id => array( förening => antal ).
+	 */
+	public static function plan_loaders( array $sessions, array $clubs, $per_group, $per_club ) {
+		$per_group = max( 0, (int) $per_group );
+		$per_club  = max( 1, (int) $per_club );
+		$clubs     = array_values( array_unique( array_filter( array_map( 'strval', $clubs ) ) ) );
+		$load      = array_fill_keys( $clubs, 0 );
+		$out       = array();
+		$turn      = 0;
+		foreach ( $sessions as $session ) {
+			$out[ $session['id'] ] = array();
+			if ( 0 === $per_group || ! $clubs ) {
+				continue;
+			}
+			$busy       = array_flip( array_map( 'strval', $session['clubs'] ?? array() ) );
+			$candidates = $clubs;
+			$count      = count( $clubs );
+			usort(
+				$candidates,
+				static function ( $a, $b ) use ( $busy, $load, $clubs, $turn, $count ) {
+					$ra = ( array_search( $a, $clubs, true ) - $turn + $count ) % $count;
+					$rb = ( array_search( $b, $clubs, true ) - $turn + $count ) % $count;
+					return array( isset( $busy[ $a ] ) ? 1 : 0, $load[ $a ], $ra ) <=> array( isset( $busy[ $b ] ) ? 1 : 0, $load[ $b ], $rb );
+				}
+			);
+			$left = $per_group;
+			foreach ( $candidates as $club ) {
+				if ( $left <= 0 ) {
+					break;
+				}
+				$n                             = min( $per_club, $left );
+				$out[ $session['id'] ][ $club ] = $n;
+				$load[ $club ]                += $n;
+				$left                         -= $n;
+			}
+			++$turn;
+		}
+		return $out;
+	}
+
+	/**
+	 * Fyller tomma roller i domarschemat. Ingen dömer en grupp där hen själv lyfter,
+	 * ingen har två roller vid flaket i samma grupp och passen sprids jämnt. Huvuddomare tas
+	 * från den högsta domarkategorin.
+	 *
+	 * @param array $sessions Varje grupp: array( 'id', 'weighin_at', 'officials' => roll => namn ).
+	 * @param array $pool     Varje person: array( 'label', 'rank', 'lifts_in' => grupp-id:n ).
+	 * @param array $roles    Rollnycklar att fylla, i ordning.
+	 * @return array session_id => roll => namn.
+	 */
+	public static function plan_officials( array $sessions, array $pool, array $roles ) {
+		$load = array();
+		foreach ( $pool as $p ) {
+			$load[ $p['label'] ] = 0;
+		}
+		foreach ( $sessions as $s ) {
+			foreach ( (array) ( $s['officials'] ?? array() ) as $name ) {
+				if ( isset( $load[ $name ] ) ) {
+					++$load[ $name ];
+				}
+			}
+		}
+
+		$weighin_roles = array( 'weighin1', 'weighin2' );
+		$by_weighin    = array();
+		$out           = array();
+		foreach ( $sessions as $s ) {
+			$sid       = $s['id'];
+			$assigned  = array_filter( (array) ( $s['officials'] ?? array() ), 'strlen' );
+			$weigh_key = (string) ( $s['weighin_at'] ?? '' );
+
+			foreach ( $roles as $role ) {
+				if ( ! empty( $assigned[ $role ] ) ) {
+					continue;
+				}
+				// Invägningen sker före gruppen, så invägningsdomaren kan också döma gruppen.
+				// Ingen kan däremot ha två roller vid tävlingsflaket eller två roller i invägningen.
+				$is_weighin = in_array( $role, $weighin_roles, true );
+				$taken      = array();
+				foreach ( $assigned as $r => $n ) {
+					if ( in_array( $r, $weighin_roles, true ) === $is_weighin ) {
+						$taken[] = $n;
+					}
+				}
+				// Grupper med samma invägningstid vägs in tillsammans, av samma personer.
+				if ( $is_weighin && '' !== $weigh_key && ! empty( $by_weighin[ $weigh_key ][ $role ] ) ) {
+					$name = $by_weighin[ $weigh_key ][ $role ];
+					if ( ! in_array( $name, $taken, true ) ) {
+						$assigned[ $role ] = $name;
+						continue;
+					}
+				}
+				$best = null;
+				foreach ( $pool as $p ) {
+					if ( in_array( $sid, (array) $p['lifts_in'], true ) || in_array( $p['label'], $taken, true ) ) {
+						continue;
+					}
+					$key = 'ref2' === $role
+						? array( -(int) $p['rank'], $load[ $p['label'] ], $p['label'] )
+						: array( $load[ $p['label'] ], (int) $p['rank'], $p['label'] );
+					if ( null === $best || $key < $best[0] ) {
+						$best = array( $key, $p['label'] );
+					}
+				}
+				if ( null === $best ) {
+					continue;
+				}
+				$assigned[ $role ] = $best[1];
+				++$load[ $best[1] ];
+			}
+			foreach ( $weighin_roles as $wr ) {
+				if ( ! empty( $assigned[ $wr ] ) && '' !== $weigh_key ) {
+					$by_weighin[ $weigh_key ][ $wr ] = $by_weighin[ $weigh_key ][ $wr ] ?? $assigned[ $wr ];
+				}
+			}
+			$out[ $sid ] = $assigned;
+		}
+		return $out;
+	}
+
+	/**
+	 * Domarkategori som tal, högre är bättre: K1 > K2 > F > D.
+	 */
+	public static function rank( $judge_nr, $level = '' ) {
+		$text = mb_strtoupper( (string) $judge_nr . ' ' . (string) $level );
+		if ( preg_match( '/\bK1\b|KAT(EGORI)?\.? ?1|INTERNATIONELL KAT\. 1/u', $text ) ) {
+			return 4;
+		}
+		if ( preg_match( '/\bK2\b|KAT(EGORI)?\.? ?2|INTERNATIONELL KAT\. 2/u', $text ) ) {
+			return 3;
+		}
+		if ( preg_match( '/(^|\s)F-|FÖRBUND/u', $text ) ) {
+			return 2;
+		}
+		if ( preg_match( '/(^|\s)D-|DISTRIKT/u', $text ) ) {
+			return 1;
+		}
+		return 0;
+	}
+
+	/**
+	 * Namn som i STF:s körschema: "HAVLUND Helena F-279".
+	 */
+	public static function label( $first, $last, $judge_nr = '' ) {
+		return trim( mb_strtoupper( trim( (string) $last ) ) . ' ' . trim( (string) $first ) . ' ' . trim( (string) $judge_nr ) );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Databas.
+	 * ------------------------------------------------------------------ */
+
+	public static function sessions( $competition_id ) {
+		global $wpdb;
+		$t = OWLM_Install::tables();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t['sessions']} WHERE competition_id = %d ORDER BY sort_order ASC, id ASC", $competition_id ) );
+		foreach ( $rows as $r ) {
+			$r->officials = json_decode( (string) $r->officials, true ) ?: array();
+			$r->loaders   = json_decode( (string) $r->loaders, true ) ?: array();
+		}
+		return $rows;
+	}
+
+	/**
+	 * Sparar grupperna i den ordning de kommer. Rader med id uppdateras, övriga skapas,
+	 * grupper som inte finns kvar tas bort och deras lyftare blir utan grupp.
+	 *
+	 * @return array Gruppernas id i samma ordning.
+	 */
+	public static function save_sessions( $competition_id, array $rows ) {
+		global $wpdb;
+		$t        = OWLM_Install::tables();
+		$now      = current_time( 'mysql' );
+		$existing = array_map( 'intval', wp_list_pluck( self::sessions( $competition_id ), 'id' ) );
+		$ids      = array();
+		foreach ( array_values( $rows ) as $order => $r ) {
+			$data = array(
+				'name'        => mb_substr( sanitize_text_field( $r['name'] ?? '' ), 0, 32 ),
+				'gender'      => in_array( $r['gender'] ?? '', array( 'F', 'M' ), true ) ? $r['gender'] : '',
+				'platform'    => mb_substr( sanitize_text_field( $r['platform'] ?? '' ), 0, 20 ),
+				'description' => mb_substr( sanitize_text_field( $r['description'] ?? '' ), 0, 191 ),
+				'weighin_at'  => self::clean_datetime( $r['weighin_at'] ?? '' ) ?: null,
+				'start_at'    => self::clean_datetime( $r['start_at'] ?? '' ) ?: null,
+				'officials'   => wp_json_encode( self::clean_officials( $r['officials'] ?? array() ) ),
+				'loaders'     => wp_json_encode( self::clean_loaders( $r['loaders'] ?? array() ) ),
+				'sort_order'  => $order,
+				'updated_at'  => $now,
+			);
+			if ( '' === $data['name'] ) {
+				continue;
+			}
+			$id = (int) ( $r['id'] ?? 0 );
+			if ( $id && in_array( $id, $existing, true ) ) {
+				$wpdb->update( $t['sessions'], $data, array( 'id' => $id, 'competition_id' => $competition_id ) );
+			} else {
+				$data['competition_id'] = $competition_id;
+				$data['created_at']     = $now;
+				$wpdb->insert( $t['sessions'], $data );
+				$id = (int) $wpdb->insert_id;
+			}
+			$ids[] = $id;
+		}
+		$remove = array_diff( $existing, $ids );
+		if ( $remove ) {
+			$list = implode( ',', array_map( 'intval', $remove ) );
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$t['sessions']} WHERE competition_id = %d AND id IN ($list)", $competition_id ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE {$t['lifters']} SET session_id = NULL WHERE competition_id = %d AND session_id IN ($list)", $competition_id ) );
+			// phpcs:enable
+		}
+		return $ids;
+	}
+
+	public static function assign_lifters( $competition_id, array $map ) {
+		global $wpdb;
+		$t     = OWLM_Install::tables();
+		$valid = array_map( 'intval', wp_list_pluck( self::sessions( $competition_id ), 'id' ) );
+		foreach ( $map as $lifter_id => $session_id ) {
+			$session_id = (int) $session_id;
+			$wpdb->update(
+				$t['lifters'],
+				array( 'session_id' => in_array( $session_id, $valid, true ) ? $session_id : null ),
+				array( 'id' => (int) $lifter_id, 'competition_id' => $competition_id )
+			);
+		}
+	}
+
+	public static function clean_officials( $in ) {
+		$out = array();
+		foreach ( array_keys( self::roles() ) as $role ) {
+			$name = mb_substr( sanitize_text_field( $in[ $role ] ?? '' ), 0, 120 );
+			if ( '' !== $name ) {
+				$out[ $role ] = $name;
+			}
+		}
+		return $out;
+	}
+
+	public static function clean_loaders( $in ) {
+		$out = array();
+		foreach ( (array) $in as $club => $n ) {
+			$n    = max( 0, min( 20, (int) $n ) );
+			$club = sanitize_text_field( (string) $club );
+			if ( $n > 0 && '' !== $club ) {
+				$out[ $club ] = $n;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Alla som kan döma: anmälda domare och lyftare med domarnummer.
+	 *
+	 * @return array label => array( 'label', 'first_name', 'last_name', 'judge_nr', 'club', 'rank', 'email', 'phone', 'lifts_in' ).
+	 */
+	public static function pool( $competition_id ) {
+		$pool    = array();
+		$lifters = OWLM_Registrations::lifters_for_competition( $competition_id );
+
+		$add = static function ( $first, $last, $nr, $club, $level, $email = '', $phone = '' ) use ( &$pool ) {
+			$found = $nr ? OWLM_Judges::find( $nr ) : null;
+			$nr    = $found ? $found->judge_nr : $nr;
+			$level = $found && $found->level ? $found->level : $level;
+			$label = self::label( $first, $last, $nr );
+			if ( isset( $pool[ $label ] ) ) {
+				$pool[ $label ]['email'] = $pool[ $label ]['email'] ? $pool[ $label ]['email'] : $email;
+				$pool[ $label ]['phone'] = $pool[ $label ]['phone'] ? $pool[ $label ]['phone'] : $phone;
+				return;
+			}
+			$pool[ $label ] = array(
+				'label'      => $label,
+				'first_name' => $first,
+				'last_name'  => $last,
+				'judge_nr'   => $nr,
+				'club'       => $club,
+				'rank'       => self::rank( $nr, $level ),
+				'email'      => $email,
+				'phone'      => $phone,
+				'lifts_in'   => array(),
+			);
+		};
+
+		foreach ( OWLM_Registrations::officials_for_competition( $competition_id ) as $o ) {
+			$add( $o->first_name, $o->last_name, $o->judge_nr, $o->club, $o->level, $o->email, $o->phone );
+		}
+		foreach ( $lifters as $l ) {
+			if ( $l->judge_nr ) {
+				$add( $l->first_name, $l->last_name, $l->judge_nr, $l->club, '' );
+			}
+		}
+
+		// Domare som också lyfter får inte döma sin egen grupp.
+		foreach ( $pool as &$p ) {
+			$digits = OWLM_Judges::digits( $p['judge_nr'] );
+			foreach ( $lifters as $l ) {
+				if ( ! $l->session_id ) {
+					continue;
+				}
+				$same_nr   = $digits && $l->judge_nr && OWLM_Judges::digits( $l->judge_nr ) === $digits;
+				$same_name = OWLM_Data::fold( $l->first_name . ' ' . $l->last_name ) === OWLM_Data::fold( $p['first_name'] . ' ' . $p['last_name'] );
+				if ( $same_nr || $same_name ) {
+					$p['lifts_in'][] = (int) $l->session_id;
+				}
+			}
+			$p['lifts_in'] = array_values( array_unique( $p['lifts_in'] ) );
+		}
+		unset( $p );
+		ksort( $pool );
+		return $pool;
+	}
+
+	/**
+	 * Gör om gruppindelningen. Grupper som får samma namn som förut behåller sina
+	 * funktionärer och klovare.
+	 */
+	public static function regroup( $competition_id ) {
+		$s       = self::settings( $competition_id );
+		$lifters = OWLM_Registrations::lifters_for_competition( $competition_id );
+		$input   = array();
+		foreach ( $lifters as $l ) {
+			$input[] = array(
+				'id'     => (int) $l->id,
+				'gender' => $l->gender,
+				'total'  => OWLM_Registrations::entry_total( $l ),
+			);
+		}
+		$groups = self::plan_groups( $input, $s );
+		$times  = self::plan_times( array_map( static fn( $g ) => count( $g['lifter_ids'] ), $groups ), $s );
+
+		$old = array();
+		foreach ( self::sessions( $competition_id ) as $o ) {
+			$old[ $o->name ] = $o;
+		}
+		$rows = array();
+		foreach ( $groups as $i => $g ) {
+			$prev   = $old[ $g['name'] ] ?? null;
+			$rows[] = array(
+				'id'          => $prev ? $prev->id : 0,
+				'name'        => $g['name'],
+				'gender'      => $g['gender'],
+				'platform'    => $prev && $prev->platform ? $prev->platform : $s['platform'],
+				'description' => $prev ? $prev->description : '',
+				'weighin_at'  => $times[ $i ]['weighin_at'],
+				'start_at'    => $times[ $i ]['start_at'],
+				'officials'   => $prev ? $prev->officials : array(),
+				'loaders'     => $prev ? $prev->loaders : array(),
+			);
+		}
+		$ids = self::save_sessions( $competition_id, $rows );
+		$map = array();
+		foreach ( $groups as $i => $g ) {
+			foreach ( $g['lifter_ids'] as $lid ) {
+				$map[ $lid ] = $ids[ $i ];
+			}
+		}
+		foreach ( $lifters as $l ) {
+			if ( ! isset( $map[ (int) $l->id ] ) ) {
+				$map[ (int) $l->id ] = 0;
+			}
+		}
+		self::assign_lifters( $competition_id, $map );
+		return count( $groups );
+	}
+
+	/**
+	 * Räknar om tiderna utifrån nuvarande grupper och antal lyftare.
+	 */
+	public static function retime( $competition_id ) {
+		$s        = self::settings( $competition_id );
+		$sessions = self::sessions( $competition_id );
+		$counts   = self::lifter_counts( $competition_id );
+		$times    = self::plan_times( array_map( static fn( $x ) => $counts[ (int) $x->id ] ?? 0, $sessions ), $s );
+		$rows     = array();
+		foreach ( $sessions as $i => $x ) {
+			$row               = (array) $x;
+			$row['weighin_at'] = $times[ $i ]['weighin_at'];
+			$row['start_at']   = $times[ $i ]['start_at'];
+			$rows[]            = $row;
+		}
+		self::save_sessions( $competition_id, $rows );
+	}
+
+	public static function lifter_counts( $competition_id ) {
+		$counts = array();
+		foreach ( OWLM_Registrations::lifters_for_competition( $competition_id ) as $l ) {
+			if ( $l->session_id ) {
+				$counts[ (int) $l->session_id ] = ( $counts[ (int) $l->session_id ] ?? 0 ) + 1;
+			}
+		}
+		return $counts;
+	}
+
+	public static function suggest_loaders( $competition_id ) {
+		$s        = self::settings( $competition_id );
+		$sessions = self::sessions( $competition_id );
+		$clubs_in = array();
+		foreach ( OWLM_Registrations::lifters_for_competition( $competition_id ) as $l ) {
+			if ( $l->session_id ) {
+				$clubs_in[ (int) $l->session_id ][] = $l->club;
+			}
+		}
+		$input = array();
+		foreach ( $sessions as $x ) {
+			$input[] = array(
+				'id'    => (int) $x->id,
+				'clubs' => array_unique( $clubs_in[ (int) $x->id ] ?? array() ),
+			);
+		}
+		$clubs = wp_list_pluck( OWLM_Registrations::entries_for_competition( $competition_id ), 'club' );
+		$plan  = self::plan_loaders( $input, $clubs, $s['loaders_per_group'], $s['loaders_per_club'] );
+		$rows  = array();
+		foreach ( $sessions as $x ) {
+			$row            = (array) $x;
+			$row['loaders'] = $plan[ (int) $x->id ] ?? array();
+			$rows[]         = $row;
+		}
+		self::save_sessions( $competition_id, $rows );
+	}
+
+	public static function suggest_officials( $competition_id ) {
+		$s        = self::settings( $competition_id );
+		$sessions = self::sessions( $competition_id );
+		$pool     = array_values( self::pool( $competition_id ) );
+		$input    = array();
+		foreach ( $sessions as $x ) {
+			$input[] = array(
+				'id'         => (int) $x->id,
+				'weighin_at' => (string) $x->weighin_at,
+				'officials'  => $x->officials,
+			);
+		}
+		$plan = self::plan_officials( $input, $pool, $s['roles'] );
+		$rows = array();
+		foreach ( $sessions as $x ) {
+			$row              = (array) $x;
+			$row['officials'] = $plan[ (int) $x->id ] ?? $x->officials;
+			$rows[]           = $row;
+		}
+		self::save_sessions( $competition_id, $rows );
+	}
+
+	/**
+	 * Varningar som visas i admin: lyftare utan grupp, domare som dömer sin egen grupp.
+	 */
+	public static function warnings( $competition_id ) {
+		$warn     = array();
+		$sessions = self::sessions( $competition_id );
+		if ( ! $sessions ) {
+			return $warn;
+		}
+		$names    = array();
+		foreach ( $sessions as $x ) {
+			$names[ (int) $x->id ] = $x->name;
+		}
+		$without = 0;
+		foreach ( OWLM_Registrations::lifters_for_competition( $competition_id ) as $l ) {
+			if ( ! $l->session_id || ! isset( $names[ (int) $l->session_id ] ) ) {
+				++$without;
+			}
+		}
+		if ( $without ) {
+			$warn[] = sprintf( '%d lyftare har ingen grupp.', $without );
+		}
+		$pool  = self::pool( $competition_id );
+		$roles = self::roles();
+		foreach ( $sessions as $x ) {
+			foreach ( $x->officials as $role => $name ) {
+				if ( isset( $pool[ $name ] ) && in_array( (int) $x->id, $pool[ $name ]['lifts_in'], true ) ) {
+					$warn[] = sprintf( '%s är %s i %s men lyfter i samma grupp.', $name, mb_strtolower( $roles[ $role ][0] ?? $role ), $x->name );
+				}
+			}
+		}
+		return $warn;
+	}
+
+	public static function time_of( $datetime ) {
+		return $datetime ? substr( (string) $datetime, 11, 5 ) : '';
+	}
+}

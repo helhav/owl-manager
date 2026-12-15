@@ -87,6 +87,100 @@ echo "Licensfil\n";
 list( $hr, $map ) = OWLM_Licenses::find_header( $read, OWLM_Licenses::HEADERS, array( 'license', 'last_name' ) );
 check( 0 === $hr && 0 === $map['license'] && 5 === $map['birth_date'] && 6 === $map['gender'], 'OWLCMS-formatet känns igen som licenslista' );
 
+echo "Grupper\n";
+$pl = array();
+for ( $i = 1; $i <= 23; $i++ ) {
+	$pl[] = array( 'id' => $i, 'gender' => 'F', 'total' => 300 - $i );
+}
+for ( $i = 24; $i <= 35; $i++ ) {
+	$pl[] = array( 'id' => $i, 'gender' => 'M', 'total' => $i * 5 );
+}
+$gs = OWLM_Schedule::default_settings();
+$groups = OWLM_Schedule::plan_groups( $pl, $gs );
+check( array( 'F1', 'M1', 'F2', 'M2', 'F3' ) === array_column( $groups, 'name' ), 'varannan dam- och herrgrupp' );
+check( array( 7, 6, 8, 6, 8 ) === array_map( static fn( $g ) => count( $g['lifter_ids'] ), $groups ), '23 damer blir 7+8+8, 12 herrar 6+6' );
+check( 23 === $groups[0]['lifter_ids'][0], 'lägst anmäld total i första gruppen' );
+check( 1 === end( $groups[4]['lifter_ids'] ), 'högst total sist' );
+$gs['order'] = 'women_first';
+check( array( 'F1', 'F2', 'F3', 'M1', 'M2' ) === array_column( OWLM_Schedule::plan_groups( $pl, $gs ), 'name' ), 'damer först' );
+
+$gs['first_start'] = '2027-02-06T09:00';
+$times = OWLM_Schedule::plan_times( array( 10, 7, 8 ), $gs );
+check( '2027-02-06 09:00' === $times[0]['start_at'] && '2027-02-06 07:00' === $times[0]['weighin_at'], 'första start och invägning två timmar före' );
+check( '2027-02-06 10:40' === $times[1]['start_at'], '10 lyftare × 9 min + 10 min paus' );
+check( '2027-02-06 11:55' === $times[2]['start_at'], 'avrundas uppåt till 5 minuter (11:53 blir 11:55)' );
+check( '' === OWLM_Schedule::plan_times( array( 5 ), array_merge( $gs, array( 'first_start' => '' ) ) )[0]['start_at'], 'utan starttid blir tiderna tomma' );
+
+echo "Klovare\n";
+$sess  = array(
+	array( 'id' => 1, 'clubs' => array( 'A', 'B' ) ),
+	array( 'id' => 2, 'clubs' => array( 'C' ) ),
+	array( 'id' => 3, 'clubs' => array( 'A', 'D' ) ),
+	array( 'id' => 4, 'clubs' => array() ),
+);
+$plan  = OWLM_Schedule::plan_loaders( $sess, array( 'A', 'B', 'C', 'D' ), 4, 2 );
+check( 4 === array_sum( $plan[1] ) && 2 === count( $plan[1] ), 'fyra klovare från två föreningar' );
+check( ! isset( $plan[1]['A'] ) && ! isset( $plan[1]['B'] ), 'inga klovare från föreningar som lyfter i gruppen' );
+check( ! isset( $plan[3]['A'] ) && ! isset( $plan[3]['D'] ), 'samma i grupp 3' );
+$tot = array();
+foreach ( $plan as $p ) {
+	foreach ( $p as $club => $n ) {
+		$tot[ $club ] = ( $tot[ $club ] ?? 0 ) + $n;
+	}
+}
+check( 4 === count( $tot ) && max( $tot ) - min( $tot ) <= 2, 'passen sprids jämnt: ' . json_encode( $tot ) );
+check( array( 'A' => 3 ) === OWLM_Schedule::plan_loaders( array( array( 'id' => 9, 'clubs' => array( 'A' ) ) ), array( 'A' ), 3, 5 )[9], 'bara en förening: den får ta passet ändå' );
+
+echo "Domarschema\n";
+$pool = array(
+	array( 'label' => 'HAGMAN Elisabeth K1-007', 'rank' => 4, 'lifts_in' => array() ),
+	array( 'label' => 'HAVLUND Helena F-279', 'rank' => 2, 'lifts_in' => array() ),
+	array( 'label' => 'NYQVIST Lisa D-401', 'rank' => 1, 'lifts_in' => array( 2 ) ),
+	array( 'label' => 'KLING Patrick D-369', 'rank' => 1, 'lifts_in' => array() ),
+	array( 'label' => 'MÅRD Christina D-391', 'rank' => 1, 'lifts_in' => array() ),
+	array( 'label' => 'BERG Johan D-403', 'rank' => 1, 'lifts_in' => array() ),
+);
+$ses = array(
+	array( 'id' => 1, 'weighin_at' => '2027-02-06 07:45', 'officials' => array() ),
+	array( 'id' => 2, 'weighin_at' => '2027-02-06 07:45', 'officials' => array( 'announcer' => 'KLING Patrick D-369' ) ),
+	array( 'id' => 3, 'weighin_at' => '2027-02-06 11:00', 'officials' => array() ),
+);
+$roles = array( 'ref2', 'ref1', 'ref3', 'marshal', 'announcer', 'weighin1' );
+$op = OWLM_Schedule::plan_officials( $ses, $pool, $roles );
+check( 'HAGMAN Elisabeth K1-007' === $op[1]['ref2'], 'huvuddomare från högsta kategorin' );
+check( ! in_array( 'NYQVIST Lisa D-401', $op[2], true ), 'ingen dömer sin egen grupp' );
+check( 'KLING Patrick D-369' === $op[2]['announcer'], 'det som redan är ifyllt ligger kvar' );
+foreach ( $op as $sid => $a ) {
+	unset( $a['weighin1'] );
+	check( count( $a ) === count( array_unique( $a ) ), "grupp $sid: ingen har två roller vid flaket" );
+}
+check( $op[1]['weighin1'] === $op[2]['weighin1'], 'samma invägningstid ger samma invägningsdomare' );
+$cnt = array_count_values( array_merge( ...array_map( 'array_values', $op ) ) );
+check( max( $cnt ) - min( $cnt ) <= 2, 'passen sprids jämnt: ' . json_encode( $cnt, JSON_UNESCAPED_UNICODE ) );
+check( 4 === OWLM_Schedule::rank( 'K1-007' ) && 2 === OWLM_Schedule::rank( 'F-279' ) && 1 === OWLM_Schedule::rank( 'D-389' ) && 2 === OWLM_Schedule::rank( '279', 'Förbundsdomare' ), 'domarkategorier' );
+check( 'HAVLUND Helena F-279' === OWLM_Schedule::label( 'Helena', 'Havlund', 'F-279' ), 'namn som i körschemat' );
+
+echo "Gruppblad till OWLCMS\n";
+$sx = array(
+	(object) array( 'id' => 5, 'name' => 'F1', 'platform' => 'A', 'description' => '', 'weighin_at' => '2027-02-06 07:45:00', 'start_at' => '2027-02-06 09:00:00', 'officials' => array( 'ref2' => 'HAGMAN Elisabeth K1-007', 'weighin1' => 'HAVLUND Helena F-279', 'marshal' => 'BERG Johan D-403' ), 'loaders' => array( 'A' => 2 ) ),
+);
+$sr = OWLM_Export::session_rows( $sx );
+check( 'Session' === $sr[1][0] && 'Weigh-in Time' === $sr[1][3] && 'Referee 2' === $sr[1][15], 'rubriker som OWLCMS egen fil på rad 2' );
+check( 'F1' === $sr[2][0] && '2027-02-06 07:45' === $sr[2][3] && '2027-02-06 09:00' === $sr[2][4], 'grupp och tider' );
+check( 'HAGMAN Elisabeth K1-007' === $sr[2][15] && 'HAVLUND Helena F-279' === $sr[2][5] && 'BERG Johan D-403' === $sr[2][8], 'domare på rätt kolumn' );
+$lifters[0]->session_id = 5;
+$rr = OWLM_Export::registration_rows( $c, $lifters, array( 5 => 'F1' ) );
+check( 'F1' === $rr[1][11] && '' === $rr[2][11], 'Session i lyftarbladet' );
+$book = OWLM_Export::schedule_sheets( $c, $sx, $lifters, array( (object) array( 'club' => 'Stockholms AK', 'contact_name' => 'Kim', 'contact_phone' => '070', 'email' => 'k@x.se' ) ), array(), array( 'ref2', 'weighin1' ) );
+check( array( 'Körschema', 'Domare', 'Klovare', 'Lyftare', 'Kontakter' ) === array_column( $book, 'title' ), 'körschemat har fem flikar' );
+check( array( 'F1', '07:45', '09:00', 1, 'HAGMAN Elisabeth K1-007', 'HAVLUND Helena F-279', 'A 2' ) === $book[0]['rows'][4], 'översiktsraden för F1' );
+$tmp2 = tempnam( sys_get_temp_dir(), 'owlm' ) . '.xlsx';
+OWLM_Xlsx::write_book( $tmp2, array( array( 'title' => 'Athletes', 'rows' => $rr ), array( 'title' => 'Sessions', 'rows' => $sr ) ) );
+$zip = new ZipArchive();
+$zip->open( $tmp2 );
+check( false !== $zip->getFromName( 'xl/worksheets/sheet2.xml' ) && str_contains( $zip->getFromName( 'xl/workbook.xml' ), 'name="Sessions"' ), 'xlsx med två blad' );
+$zip->close();
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

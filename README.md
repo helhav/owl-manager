@@ -13,6 +13,7 @@ WordPress-plugin för tävlingsanmälan i tyngdlyftning. Föreningar anmäler ly
 - Klubblogga laddas upp i föreningsprofilen och exporteras som zip för OWLCMS mapp `local/flags`.
 - Frivillig presentation per lyftare: Instagram och låt att lyfta till. Exporteras som speakerlista.
 - Länk till en WhatsApp-grupp som föreningarna uppmanas gå med i, allmän eller per tävling.
+- Körschema per tävling: grupper med invägnings- och starttider, klovare per förening och domarschema med roller per grupp. Föreningarna ser sina grupper och pass under Mina anmälningar när körschemat är publicerat.
 - Lagtyper, tävlingstyper, viktklasser och kopplingen förening–distrikt ändras under Inställningar.
 
 ## Installation
@@ -36,6 +37,16 @@ Knappen Ladda ner OWLCMS-fil på tävlingen ger en Excelfil i samma format som O
 | Additional Info 1 | `LICENS BESTÄLLD` och domarnummer |
 | Additional Info 2 | Distrikt |
 | Extra/Invited | `true` för utom tävlan och lyftare utan licens |
+
+## Körschema
+
+Under Tävlingsanmälan → Körschema väljer man tävling och fyller i när första gruppen startar.
+
+- **Föreslå grupper** delar in lyftarna per kön efter anmäld total, lägst först, i jämnt stora grupper (F1, M1, F2 ...). Tiderna räknas fram från antal lyftare, minuter per lyftare och paus. Allt går att ändra för hand efteråt.
+- **Föreslå klovare** fördelar klovarpassen jämnt mellan föreningarna och undviker grupper där föreningen har egna lyftare.
+- **Föreslå domare** fyller tomma roller bland anmälda domare och lyftare med domarnummer. Ingen dömer en grupp där hen lyfter, ingen har två roller vid flaket i samma grupp och huvuddomaren tas från högsta domarkategorin (K1, K2, F, D). Grupper med samma invägningstid får samma invägningsdomare.
+
+OWLCMS-filen får då ett andra blad, Sessions, med grupper, tider och funktionärer i OWLCMS egna kolumner, och lyftarna får sin grupp i kolumnen Session. Provläst i OWLCMS 68.0.5: grupper, tider, domare och gruppindelning kommer in. Körschemat kan också laddas ner som Excel med flikarna Körschema, Domare, Klovare, Lyftare och Kontakter.
 
 ## Test
 
