@@ -13,6 +13,7 @@ class OWLM_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
 		add_action( 'admin_post_owlm_import', array( __CLASS__, 'handle_import' ) );
+		add_action( 'admin_post_owlm_delete_template', array( __CLASS__, 'handle_delete_template' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
 	}
 
@@ -111,8 +112,46 @@ class OWLM_Admin {
 				</table>
 				<?php submit_button(); ?>
 			</form>
+			<?php self::templates_section(); ?>
 		</div>
 		<?php
+	}
+
+	private static function templates_section() {
+		$templates = OWLM_Competitions::templates();
+		$kinds     = OWLM_Data::kinds();
+		$modes     = OWLM_Data::weight_modes();
+		echo '<h2>Mallar per tävlingstyp</h2>';
+		echo '<p class="description">En ny tävling får pris, plats, viktklasser och körschemats inställningar från mallen för sin typ. Skapa eller ändra en mall genom att kryssa i "Spara som mall" när du sparar en tävling.</p>';
+		if ( ! $templates ) {
+			echo '<p>Inga mallar än.</p>';
+			return;
+		}
+		echo '<table class="widefat striped" style="max-width:900px"><thead><tr><th>Typ</th><th>Pris per lyftare</th><th>Viktklasser</th><th>Plats</th><th>Grupper</th><th></th></tr></thead><tbody>';
+		foreach ( $templates as $kind => $t ) {
+			$sched = $t['schedule'] ?? array();
+			$del   = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_delete_template&kind=' . rawurlencode( $kind ) ), 'owlm_delete_template_' . $kind );
+			printf(
+				'<tr><td>%s</td><td>%s kr</td><td>%s</td><td>%s</td><td>%s</td><td><a class="button-link-delete" href="%s" onclick="return confirm(\'Ta bort mallen?\')">Ta bort</a></td></tr>',
+				esc_html( $kinds[ $kind ] ?? $kind ),
+				esc_html( OWLM_Frontend::money( $t['price'] ?? 0 ) ),
+				esc_html( $modes[ $t['weight_mode'] ?? '' ] ?? '' ),
+				esc_html( trim( ( $t['site'] ?? '' ) . ', ' . ( $t['city'] ?? '' ), ', ' ) ),
+				esc_html( $sched ? sprintf( 'högst %d lyftare, %d min/lyftare', $sched['group_size'] ?? 0, $sched['minutes_per_lifter'] ?? 0 ) : '' ),
+				esc_url( $del )
+			);
+		}
+		echo '</tbody></table>';
+	}
+
+	public static function handle_delete_template() {
+		$kind = sanitize_title( wp_unslash( $_GET['kind'] ?? '' ) );
+		check_admin_referer( 'owlm_delete_template_' . $kind );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Du har inte behörighet.', 403 );
+		}
+		OWLM_Competitions::delete_template( $kind );
+		self::redirect_notice( admin_url( 'edit.php?post_type=' . OWLM_Competitions::POST_TYPE . '&page=owlm-settings' ), 'success', 'Mallen är borttagen.' );
 	}
 
 	public static function registers_page() {

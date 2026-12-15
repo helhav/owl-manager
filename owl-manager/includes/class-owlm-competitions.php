@@ -30,6 +30,51 @@ class OWLM_Competitions {
 		'whatsapp'    => '',
 	);
 
+	/** Fält som följer med i en mall per tävlingstyp. Datum och status är unika per tävling. */
+	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'judge_discount', 'officials', 'whatsapp', 'team_types' );
+
+	const TEMPLATE_OPTION = 'owlm_kind_templates';
+
+	/**
+	 * Mallar per tävlingstyp: kind => array( fält => värde, 'schedule' => körschemainställningar ).
+	 */
+	public static function templates() {
+		$t = get_option( self::TEMPLATE_OPTION, array() );
+		return is_array( $t ) ? array_intersect_key( $t, OWLM_Data::kinds() ) : array();
+	}
+
+	public static function template( $kind ) {
+		return self::templates()[ $kind ] ?? null;
+	}
+
+	/**
+	 * Bygger en mall av en tävlings inställningar.
+	 */
+	public static function make_template( array $values, array $schedule = array() ) {
+		$tpl = array_intersect_key( $values, array_flip( self::TEMPLATE_FIELDS ) );
+		if ( $schedule ) {
+			// Starttid och publicering gäller en enskild tävling och följer inte med.
+			unset( $schedule['first_start'], $schedule['published'] );
+			$tpl['schedule'] = $schedule;
+		}
+		return $tpl;
+	}
+
+	public static function save_template( $kind, array $tpl ) {
+		if ( ! array_key_exists( $kind, OWLM_Data::kinds() ) ) {
+			return;
+		}
+		$all          = self::templates();
+		$all[ $kind ] = $tpl;
+		update_option( self::TEMPLATE_OPTION, $all, false );
+	}
+
+	public static function delete_template( $kind ) {
+		$all = self::templates();
+		unset( $all[ $kind ] );
+		update_option( self::TEMPLATE_OPTION, $all, false );
+	}
+
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register_post_type' ) );
 		add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_box' ) );
@@ -153,6 +198,43 @@ class OWLM_Competitions {
 				<td><?php $select( 'kind', OWLM_Data::kinds(), $c['kind'] ); ?></td>
 			</tr>
 			<tr>
+				<th>Mall</th>
+				<td>
+					<?php
+					$templates = self::templates();
+					$is_new    = ! $post->ID || 'auto-draft' === $post->post_status;
+					?>
+					<button type="button" class="button" id="owlm_apply_template" <?php disabled( ! isset( $templates[ $c['kind'] ] ) ); ?>>Fyll i från mallen</button>
+					<label style="margin-left:1em"><input type="checkbox" name="owlm[save_template]" value="1"> Spara de här inställningarna som mall för tävlingstypen</label>
+					<p class="description" id="owlm_template_info">
+						<?php echo $is_new ? 'Välj typ av tävling så fylls pris och övriga inställningar i från mallen.' : 'Mallen fyller i pris, plats, viktklasser och körschemats inställningar. Datum och status rörs inte.'; ?>
+					</p>
+					<script>
+					( function () {
+						var templates = <?php echo wp_json_encode( (object) $templates ); ?>;
+						var isNew = <?php echo $is_new ? 'true' : 'false'; ?>;
+						var kind = document.getElementById( 'owlm_kind' );
+						var btn = document.getElementById( 'owlm_apply_template' );
+						function apply() {
+							var t = templates[ kind.value ];
+							if ( ! t ) { return; }
+							Object.keys( t ).forEach( function ( key ) {
+								if ( 'schedule' === key ) { return; }
+								var el = document.querySelector( '[name="owlm[' + key + ']"]' );
+								if ( ! el ) { return; }
+								if ( 'checkbox' === el.type ) { el.checked = '1' === String( t[ key ] ); } else { el.value = t[ key ]; }
+							} );
+						}
+						function refresh() { btn.disabled = ! templates[ kind.value ]; }
+						kind.addEventListener( 'change', function () { refresh(); if ( isNew ) { apply(); } } );
+						btn.addEventListener( 'click', apply );
+						// Fälten längre ner finns inte än när skriptet körs.
+						document.addEventListener( 'DOMContentLoaded', function () { if ( isNew && templates[ kind.value ] ) { apply(); } } );
+					}() );
+					</script>
+				</td>
+			</tr>
+			<tr>
 				<th><label for="owlm_weight_mode">Viktklasser</label></th>
 				<td><?php $select( 'weight_mode', OWLM_Data::weight_modes(), $c['weight_mode'] ); ?></td>
 			</tr>
@@ -262,6 +344,16 @@ class OWLM_Competitions {
 		);
 		foreach ( $clean as $key => $val ) {
 			update_post_meta( $post_id, '_owlm_' . $key, $val );
+		}
+
+		// En ny tävling får körschemats inställningar från mallen för sin typ.
+		$tpl = $clean['kind'] ? self::template( $clean['kind'] ) : null;
+		if ( $tpl && ! empty( $tpl['schedule'] ) && ! get_post_meta( $post_id, OWLM_Schedule::META, true ) ) {
+			update_post_meta( $post_id, OWLM_Schedule::META, array_merge( OWLM_Schedule::default_settings(), $tpl['schedule'] ) );
+		}
+
+		if ( ! empty( $in['save_template'] ) && $clean['kind'] ) {
+			self::save_template( $clean['kind'], self::make_template( $clean, OWLM_Schedule::settings( $post_id ) ) );
 		}
 	}
 

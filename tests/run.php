@@ -181,6 +181,21 @@ $zip->open( $tmp2 );
 check( false !== $zip->getFromName( 'xl/worksheets/sheet2.xml' ) && str_contains( $zip->getFromName( 'xl/workbook.xml' ), 'name="Sessions"' ), 'xlsx med två blad' );
 $zip->close();
 
+echo "Mall per tävlingstyp\n";
+$tpl = OWLM_Competitions::make_template(
+	array( 'date' => '2027-02-05', 'status' => 'open', 'kind' => 'serieomgang', 'price' => '250', 'site' => 'CrossFit Kinetics', 'weight_mode' => 'classes', 'officials' => '1' ),
+	array( 'group_size' => 10, 'first_start' => '2027-02-06 09:00', 'published' => 1, 'minutes_per_lifter' => 9 )
+);
+check( '250' === $tpl['price'] && 'CrossFit Kinetics' === $tpl['site'] && 'classes' === $tpl['weight_mode'], 'pris, plats och viktklasser följer med' );
+check( ! isset( $tpl['date'] ) && ! isset( $tpl['status'] ) && ! isset( $tpl['kind'] ), 'datum och status följer inte med' );
+check( 10 === $tpl['schedule']['group_size'] && ! isset( $tpl['schedule']['first_start'] ) && ! isset( $tpl['schedule']['published'] ), 'körschemats inställningar utan starttid' );
+OWLM_Competitions::save_template( 'serieomgang', $tpl );
+check( '250' === OWLM_Competitions::template( 'serieomgang' )['price'], 'mallen sparas per typ' );
+OWLM_Competitions::save_template( 'finns-inte', $tpl );
+check( null === OWLM_Competitions::template( 'finns-inte' ), 'okänd typ sparas inte' );
+OWLM_Competitions::delete_template( 'serieomgang' );
+check( null === OWLM_Competitions::template( 'serieomgang' ), 'mallen kan tas bort' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

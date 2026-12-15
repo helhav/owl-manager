@@ -14,6 +14,7 @@ WordPress-plugin för tävlingsanmälan i tyngdlyftning. Föreningar anmäler ly
 - Frivillig presentation per lyftare: Instagram och låt att lyfta till. Exporteras som speakerlista.
 - Länk till en WhatsApp-grupp som föreningarna uppmanas gå med i, allmän eller per tävling.
 - Körschema per tävling: grupper med invägnings- och starttider, klovare per förening och domarschema med roller per grupp. Föreningarna ser sina grupper och pass under Mina anmälningar när körschemat är publicerat.
+- Mall per tävlingstyp: kryssa i "Spara som mall" på en tävling, så får nästa tävling av samma typ samma pris, plats, viktklasser och körschemainställningar.
 - Lagtyper, tävlingstyper, viktklasser och kopplingen förening–distrikt ändras under Inställningar.
 
 ## Installation
