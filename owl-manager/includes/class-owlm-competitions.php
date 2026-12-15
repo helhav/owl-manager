@@ -209,29 +209,6 @@ class OWLM_Competitions {
 					<p class="description" id="owlm_template_info">
 						<?php echo $is_new ? 'Välj typ av tävling så fylls pris och övriga inställningar i från mallen.' : 'Mallen fyller i pris, plats, viktklasser och körschemats inställningar. Datum och status rörs inte.'; ?>
 					</p>
-					<script>
-					( function () {
-						var templates = <?php echo wp_json_encode( (object) $templates ); ?>;
-						var isNew = <?php echo $is_new ? 'true' : 'false'; ?>;
-						var kind = document.getElementById( 'owlm_kind' );
-						var btn = document.getElementById( 'owlm_apply_template' );
-						function apply() {
-							var t = templates[ kind.value ];
-							if ( ! t ) { return; }
-							Object.keys( t ).forEach( function ( key ) {
-								if ( 'schedule' === key ) { return; }
-								var el = document.querySelector( '[name="owlm[' + key + ']"]' );
-								if ( ! el ) { return; }
-								if ( 'checkbox' === el.type ) { el.checked = '1' === String( t[ key ] ); } else { el.value = t[ key ]; }
-							} );
-						}
-						function refresh() { btn.disabled = ! templates[ kind.value ]; }
-						kind.addEventListener( 'change', function () { refresh(); if ( isNew ) { apply(); } } );
-						btn.addEventListener( 'click', apply );
-						// Fälten längre ner finns inte än när skriptet körs.
-						document.addEventListener( 'DOMContentLoaded', function () { if ( isNew && templates[ kind.value ] ) { apply(); } } );
-					}() );
-					</script>
 				</td>
 			</tr>
 			<tr>
@@ -297,6 +274,30 @@ class OWLM_Competitions {
 				</td>
 			</tr>
 		</table>
+		<?php // Skriptet ligger efter fälten så att alla finns när mallen fylls i. ?>
+		<script>
+		( function () {
+			var templates = <?php echo wp_json_encode( (object) $templates ); ?>;
+			var isNew = <?php echo $is_new ? 'true' : 'false'; ?>;
+			var kind = document.getElementById( 'owlm_kind' );
+			var btn = document.getElementById( 'owlm_apply_template' );
+			function apply() {
+				var t = templates[ kind.value ];
+				if ( ! t ) { return; }
+				Object.keys( t ).forEach( function ( key ) {
+					if ( 'schedule' === key ) { return; }
+					var el = document.querySelector( '[name="owlm[' + key + ']"]' );
+					if ( ! el ) { return; }
+					if ( 'checkbox' === el.type ) { el.checked = '1' === String( t[ key ] ); } else { el.value = t[ key ]; }
+				} );
+			}
+			function refresh() { btn.disabled = ! templates[ kind.value ]; }
+			kind.addEventListener( 'change', function () { refresh(); if ( isNew ) { apply(); } } );
+			btn.addEventListener( 'click', apply );
+			refresh();
+			if ( isNew && templates[ kind.value ] ) { apply(); }
+		}() );
+		</script>
 		<?php
 		if ( $post->ID && 'auto-draft' !== $post->post_status ) {
 			$url = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export&competition=' . $post->ID ), 'owlm_export_' . $post->ID );
