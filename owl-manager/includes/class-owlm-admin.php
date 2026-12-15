@@ -27,6 +27,7 @@ class OWLM_Admin {
 		$text = array( 'sanitize_callback' => 'sanitize_textarea_field' );
 		register_setting( 'owlm_settings', 'owlm_page_id', array( 'sanitize_callback' => 'absint' ) );
 		register_setting( 'owlm_settings', 'owlm_kinds', $text );
+		register_setting( 'owlm_settings', 'owlm_whatsapp', array( 'sanitize_callback' => 'esc_url_raw' ) );
 		register_setting( 'owlm_settings', 'owlm_team_types', $text );
 		register_setting( 'owlm_settings', 'owlm_club_districts', $text );
 		register_setting(
@@ -76,6 +77,11 @@ class OWLM_Admin {
 							?>
 							<p class="description">Sidan ska innehålla kortkoden <code>[owl_tavlingar]</code>.</p>
 						</td>
+					</tr>
+					<tr>
+						<th><label for="owlm_whatsapp">Länk till WhatsApp-grupp</label></th>
+						<td><input type="url" class="regular-text" id="owlm_whatsapp" name="owlm_whatsapp" value="<?php echo esc_attr( get_option( 'owlm_whatsapp', '' ) ); ?>" placeholder="https://chat.whatsapp.com/...">
+						<p class="description">Visas för föreningarna med en rekommendation att gå med. Kan ändras per tävling.</p></td>
 					</tr>
 					<tr>
 						<th><label for="owlm_kinds">Typer av tävling</label></th>

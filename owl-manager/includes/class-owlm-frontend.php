@@ -134,6 +134,7 @@ class OWLM_Frontend {
 		echo '<div class="owlm">';
 		self::render_flash();
 		echo '<h2>Mina anmälningar</h2>';
+		self::render_whatsapp( (string) get_option( 'owlm_whatsapp', '' ) );
 		if ( ! $entries ) {
 			printf( '<p>Du har inga anmälningar än. <a href="%s">Se öppna tävlingar</a>.</p>', esc_url( self::list_url() ) );
 		} else {
@@ -246,6 +247,8 @@ class OWLM_Frontend {
 			</header>
 
 			<?php self::render_messages( $flash ); ?>
+
+			<?php self::render_whatsapp( OWLM_Competitions::whatsapp_url( $c ) ); ?>
 
 			<?php if ( ! $open ) : ?>
 				<p class="owlm-notice">Anmälan är stängd för ändringar. Kontakta arrangören om något behöver rättas.</p>
@@ -453,6 +456,16 @@ class OWLM_Frontend {
 			</div>
 		</li>
 		<?php
+	}
+
+	private static function render_whatsapp( $url ) {
+		if ( ! $url ) {
+			return;
+		}
+		printf(
+			'<div class="owlm-whatsapp"><p>Vi rekommenderar att ni går med i vår WhatsApp-grupp. Där kommer information om tävlingen och snabba besked.</p><a class="owlm-btn owlm-btn--whatsapp" href="%s" target="_blank" rel="noopener">Gå med i WhatsApp-gruppen</a></div>',
+			esc_url( $url )
+		);
 	}
 
 	private static function render_club_profile( $user_id ) {

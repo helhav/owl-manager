@@ -104,3 +104,7 @@
 @media (prefers-reduced-motion: no-preference) {
 	.owlm-btn, .owlm-icon { transition: border-color .15s, filter .15s, color .15s; }
 }
+
+.owlm-whatsapp { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .9rem 1rem; margin: 0 0 1rem; border-radius: var(--owlm-radius); background: #effaf1; border: 1px solid #25d366; }
+.owlm-whatsapp p { margin: 0; flex: 1 1 240px; }
+.owlm-btn--whatsapp { background: #25d366; border-color: #25d366; color: #0b2e13; }

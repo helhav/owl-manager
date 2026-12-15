@@ -27,6 +27,7 @@ class OWLM_Competitions {
 		'max_lifters' => '0',
 		'judge_discount' => '0',
 		'officials'   => '1',
+		'whatsapp'    => '',
 	);
 
 	public static function init() {
@@ -83,6 +84,13 @@ class OWLM_Competitions {
 		$c['max_lifters']    = (int) $c['max_lifters'];
 		$c['judge_discount'] = (float) $c['judge_discount'];
 		return $c;
+	}
+
+	/**
+	 * WhatsApp-länk för tävlingen, annars den allmänna från Inställningar.
+	 */
+	public static function whatsapp_url( array $c ) {
+		return $c['whatsapp'] ? $c['whatsapp'] : (string) get_option( 'owlm_whatsapp', '' );
 	}
 
 	public static function is_open( array $c ) {
@@ -194,6 +202,13 @@ class OWLM_Competitions {
 				<td><label><input type="checkbox" name="owlm[officials]" value="1" <?php checked( $c['officials'], '1' ); ?>> Låt föreningen anmäla domare (kostnadsfritt)</label></td>
 			</tr>
 			<tr>
+				<th><label for="owlm_whatsapp">Länk till WhatsApp-grupp</label></th>
+				<td>
+					<input type="url" class="regular-text" name="owlm[whatsapp]" id="owlm_whatsapp" value="<?php echo esc_attr( $c['whatsapp'] ); ?>" placeholder="https://chat.whatsapp.com/...">
+					<p class="description">Lämna tomt för att använda länken under Inställningar.</p>
+				</td>
+			</tr>
+			<tr>
 				<th>Lagtyper</th>
 				<td>
 					<label><input type="checkbox" name="owlm[team_types]" value="1" <?php checked( $c['team_types'], '1' ); ?>> Låt föreningen kryssa i vilka lag den betalat för</label>
@@ -240,6 +255,7 @@ class OWLM_Competitions {
 			'max_lifters' => (string) max( 0, (int) ( $in['max_lifters'] ?? 0 ) ),
 			'judge_discount' => (string) max( 0, (float) ( $in['judge_discount'] ?? 0 ) ),
 			'officials'   => empty( $in['officials'] ) ? '0' : '1',
+			'whatsapp'    => esc_url_raw( $in['whatsapp'] ?? '' ),
 		);
 		foreach ( $clean as $key => $val ) {
 			update_post_meta( $post_id, '_owlm_' . $key, $val );
