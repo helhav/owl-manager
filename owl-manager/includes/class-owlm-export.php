@@ -43,6 +43,7 @@ class OWLM_Export {
 		add_action( 'admin_post_owlm_export', array( __CLASS__, 'download_registration' ) );
 		add_action( 'admin_post_owlm_export_logos', array( __CLASS__, 'download_logos' ) );
 		add_action( 'admin_post_owlm_export_officials', array( __CLASS__, 'download_officials' ) );
+		add_action( 'admin_post_owlm_export_speaker', array( __CLASS__, 'download_speaker' ) );
 	}
 
 	public static function capability() {
@@ -136,6 +137,27 @@ class OWLM_Export {
 		$tmp = wp_tempnam( 'owlm' );
 		OWLM_Xlsx::write( $tmp, 'Domare', $rows, array( 0 ) );
 		self::send( $tmp, sanitize_file_name( 'Domare-' . $c['title'] . '.xlsx' ), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' );
+	}
+
+	/**
+	 * Speakerlista med PB, Instagram och låt.
+	 */
+	public static function download_speaker() {
+		$c    = self::guard();
+		$rows = array( array( 'Förening', 'Förnamn', 'Efternamn', 'Viktklass', 'Ryck', 'Stöt', 'PB ryck', 'PB stöt', 'PB total', 'Coach', 'Instagram', 'Låt' ) );
+		foreach ( OWLM_Registrations::lifters_for_competition( $c['id'] ) as $l ) {
+			$rows[] = array(
+				$l->club, $l->first_name, $l->last_name, $l->weight_class,
+				(int) $l->snatch_decl, (int) $l->cj_decl,
+				null === $l->pb_snatch ? '' : (int) $l->pb_snatch,
+				null === $l->pb_cj ? '' : (int) $l->pb_cj,
+				null === $l->pb_total ? '' : (int) $l->pb_total,
+				$l->coach, $l->instagram, $l->song,
+			);
+		}
+		$tmp = wp_tempnam( 'owlm' );
+		OWLM_Xlsx::write( $tmp, 'Speaker', $rows, array( 0 ) );
+		self::send( $tmp, sanitize_file_name( 'Speaker-' . $c['title'] . '.xlsx' ), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' );
 	}
 
 	/**

@@ -223,7 +223,9 @@ class OWLM_Competitions {
 			echo '<p><a class="button button-primary" href="' . esc_url( $url ) . '">Ladda ner OWLCMS-fil</a> ';
 			$officials = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export_officials&competition=' . $post->ID ), 'owlm_export_' . $post->ID );
 			echo '<a class="button" href="' . esc_url( $logos ) . '">Ladda ner klubbloggor</a> ';
+			$speaker   = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export_speaker&competition=' . $post->ID ), 'owlm_export_' . $post->ID );
 			echo '<a class="button" href="' . esc_url( $officials ) . '">Ladda ner domare</a> ';
+			echo '<a class="button" href="' . esc_url( $speaker ) . '">Ladda ner speakerlista</a> ';
 			echo '<a class="button" href="' . esc_url( $list ) . '">Visa anmälda</a></p>';
 		}
 	}

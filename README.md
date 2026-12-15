@@ -11,6 +11,7 @@ WordPress-plugin för tävlingsanmälan i tyngdlyftning. Föreningar anmäler ly
 - Domare anmäls kostnadsfritt och kontrolleras mot domarregistret. Lyftare som också dömer kan ge rabatt.
 - Betalda platser: föreningen kan byta lyftare inom sina platser och köpa till fler i efterhand.
 - Klubblogga laddas upp i föreningsprofilen och exporteras som zip för OWLCMS mapp `local/flags`.
+- Frivillig presentation per lyftare: Instagram och låt att lyfta till. Exporteras som speakerlista.
 - Länk till en WhatsApp-grupp som föreningarna uppmanas gå med i, allmän eller per tävling.
 - Lagtyper, tävlingstyper, viktklasser och kopplingen förening–distrikt ändras under Inställningar.
 

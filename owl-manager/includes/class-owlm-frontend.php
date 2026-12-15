@@ -421,6 +421,13 @@ class OWLM_Frontend {
 				<label>Coach<input type="text" name="<?php echo esc_attr( $name( 'coach' ) ); ?>" value="<?php echo esc_attr( $v( 'coach' ) ); ?>" list="owlm-coaches" autocomplete="off"<?php echo $dis; ?>></label>
 				<label>Domarnummer om lyftaren också dömer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off" data-owlm-judge<?php echo $dis; ?>></label>
 			</div>
+			<details class="owlm-pb"<?php echo ( $v( 'instagram' ) || $v( 'song' ) ) ? ' open' : ''; ?>>
+				<summary>Presentation (frivilligt)</summary>
+				<div class="owlm-grid">
+					<label>Instagram<input type="text" name="<?php echo esc_attr( $name( 'instagram' ) ); ?>" value="<?php echo esc_attr( $v( 'instagram' ) ); ?>" placeholder="@namn" autocomplete="off" autocapitalize="none"<?php echo $dis; ?>></label>
+					<label>Låt att lyfta till<input type="text" name="<?php echo esc_attr( $name( 'song' ) ); ?>" value="<?php echo esc_attr( $v( 'song' ) ); ?>" placeholder="Artist – låt, eller Spotify-länk" autocomplete="off"<?php echo $dis; ?>></label>
+				</div>
+			</details>
 			<label class="owlm-check"><input type="checkbox" name="<?php echo esc_attr( $name( 'out_of_competition' ) ); ?>" value="1" <?php checked( ! empty( $l['out_of_competition'] ) ); ?><?php echo $dis; ?>> Tävlar utom tävlan</label>
 		</li>
 		<?php

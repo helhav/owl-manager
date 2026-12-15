@@ -34,6 +34,11 @@ check( '1985-01-01' === OWLM_Xlsx::to_date( '1985' ), 'bara födelseår' );
 echo "Domarnummer\n";
 check( '123' === OWLM_Judges::digits( 'K1-123' ) && '123' === OWLM_Judges::digits( 'F-0123' ), 'prefix och nollor ignoreras' );
 
+echo "Instagram\n";
+check( '@havlundskan' === OWLM_Registrations::instagram( 'havlundskan' ), 'utan @' );
+check( '@havlundskan' === OWLM_Registrations::instagram( 'https://www.instagram.com/havlundskan/' ), 'profillänk' );
+check( '' === OWLM_Registrations::instagram( '  ' ), 'tomt' );
+
 echo "Export\n";
 $c = array(
 	'id' => 1, 'title' => 'Testomgång', 'date' => '2027-02-06', 'city' => 'Stockholm', 'site' => 'Hallen',

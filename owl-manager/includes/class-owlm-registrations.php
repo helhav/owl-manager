@@ -229,6 +229,8 @@ class OWLM_Registrations {
 				'out_of_competition' => empty( $r['out_of_competition'] ) ? 0 : 1,
 				'coach'              => sanitize_text_field( $r['coach'] ?? '' ),
 				'judge_nr'           => $judge_nr,
+				'instagram'          => self::instagram( $r['instagram'] ?? '' ),
+				'song'               => mb_substr( sanitize_text_field( $r['song'] ?? '' ), 0, 255 ),
 			);
 			if ( $errs ) {
 				$errors[ count( $clean ) ] = $errs;
@@ -374,6 +376,18 @@ class OWLM_Registrations {
 
 	public static function entry_total( $lifter ) {
 		return (int) $lifter->snatch_decl + (int) $lifter->cj_decl;
+	}
+
+	/**
+	 * Gör om "havlundskan", "@havlundskan" eller en profillänk till "@havlundskan".
+	 */
+	public static function instagram( $value ) {
+		$value = trim( (string) $value );
+		if ( preg_match( '#instagram\.com/([A-Za-z0-9._]+)#i', $value, $m ) ) {
+			$value = $m[1];
+		}
+		$value = preg_replace( '/[^A-Za-z0-9._]/', '', ltrim( $value, '@' ) );
+		return '' === $value ? '' : '@' . mb_substr( $value, 0, 30 );
 	}
 
 	private static function kg( $value ) {
