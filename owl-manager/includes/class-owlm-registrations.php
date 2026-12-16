@@ -379,6 +379,171 @@ class OWLM_Registrations {
 		}
 	}
 
+	/* ------------------------------------------------------------------ */
+	/* Arrangörens ändringar, en rad i taget                               */
+	/* ------------------------------------------------------------------ */
+
+	const LIFTER_FIELDS   = array( 'license', 'license_status', 'first_name', 'last_name', 'birth_date', 'gender', 'club', 'district', 'weight_class', 'snatch_decl', 'cj_decl', 'pb_snatch', 'pb_cj', 'pb_total', 'out_of_competition', 'coach', 'judge_nr', 'instagram', 'song' );
+	const OFFICIAL_FIELDS = array( 'judge_nr', 'verified', 'first_name', 'last_name', 'level', 'email', 'phone', 'availability' );
+
+	public static function get_lifter( $id ) {
+		global $wpdb;
+		$t = OWLM_Install::tables();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t['lifters']} WHERE id = %d", $id ) );
+	}
+
+	public static function get_official( $id ) {
+		global $wpdb;
+		$t = OWLM_Install::tables();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t['officials']} WHERE id = %d", $id ) );
+	}
+
+	/**
+	 * Skapar en anmälan åt en förening som arrangören lägger in själv (utan konto).
+	 */
+	public static function create_admin_entry( $competition_id, $club ) {
+		global $wpdb;
+		$t   = OWLM_Install::tables();
+		$now = current_time( 'mysql' );
+		$wpdb->insert(
+			$t['entries'],
+			array(
+				'competition_id' => $competition_id,
+				'user_id'        => 0,
+				'club'           => $club,
+				'contact_name'   => '',
+				'contact_phone'  => '',
+				'team_types'     => '',
+				'note'           => 'Inlagd av arrangören',
+				'paid_slots'     => 0,
+				'created_at'     => $now,
+				'updated_at'     => $now,
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * Sparar en lyftare. Utan id läggs en ny till sist på anmälan.
+	 *
+	 * @return int Lyftarens id.
+	 */
+	public static function save_lifter_row( $entry_id, $competition_id, array $data, $id = 0 ) {
+		return self::save_row( 'lifters', self::LIFTER_FIELDS, $entry_id, $competition_id, $data, $id );
+	}
+
+	public static function save_official_row( $entry_id, $competition_id, array $data, $id = 0 ) {
+		return self::save_row( 'officials', self::OFFICIAL_FIELDS, $entry_id, $competition_id, $data, $id );
+	}
+
+	private static function save_row( $table_key, array $fields, $entry_id, $competition_id, array $data, $id ) {
+		global $wpdb;
+		$t     = OWLM_Install::tables();
+		$table = $t[ $table_key ];
+		$row   = array_intersect_key( $data, array_flip( $fields ) );
+		$now   = current_time( 'mysql' );
+
+		$row['entry_id']   = (int) $entry_id;
+		$row['updated_at'] = $now;
+		if ( $id ) {
+			$wpdb->update( $table, $row, array( 'id' => (int) $id ) );
+			return (int) $id;
+		}
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row['sort_order']     = 1 + (int) $wpdb->get_var( $wpdb->prepare( "SELECT MAX(sort_order) FROM {$table} WHERE entry_id = %d", $entry_id ) );
+		$row['competition_id'] = (int) $competition_id;
+		$row['created_at']     = $now;
+		$wpdb->insert( $table, $row );
+		return (int) $wpdb->insert_id;
+	}
+
+	public static function delete_lifter( $id ) {
+		global $wpdb;
+		$wpdb->delete( OWLM_Install::tables()['lifters'], array( 'id' => (int) $id ) );
+	}
+
+	public static function delete_official( $id ) {
+		global $wpdb;
+		$wpdb->delete( OWLM_Install::tables()['officials'], array( 'id' => (int) $id ) );
+	}
+
+	/**
+	 * Letar upp lyftaren i licenslistan: först på licensnummer, sedan på namn och födelsedatum.
+	 */
+	public static function license_match( $lifter ) {
+		$found = $lifter->license ? OWLM_Licenses::find( $lifter->license ) : null;
+		if ( $found || ! $lifter->birth_date || ! $lifter->last_name ) {
+			return $found;
+		}
+		global $wpdb;
+		$t    = OWLM_Install::tables();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t['licenses']} WHERE birth_date = %s", $lifter->birth_date ) );
+		foreach ( (array) $rows as $r ) {
+			if ( OWLM_Data::fold( $r->last_name ) === OWLM_Data::fold( $lifter->last_name )
+				&& OWLM_Data::fold( $r->first_name ) === OWLM_Data::fold( $lifter->first_name ) ) {
+				return $r;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Fyller i lyftaren från licenslistan och sätter Licens OK.
+	 *
+	 * @return bool Om lyftaren hittades.
+	 */
+	public static function apply_license( $lifter_id ) {
+		$l     = self::get_lifter( $lifter_id );
+		$found = $l ? self::license_match( $l ) : null;
+		if ( ! $found ) {
+			return false;
+		}
+		$data = array(
+			'license'        => $found->license,
+			'license_status' => self::LICENSE_OK,
+			'first_name'     => OWLM_Data::nice_name( $found->first_name ),
+			'last_name'      => OWLM_Data::nice_name( $found->last_name ),
+		);
+		if ( $found->birth_date ) {
+			$data['birth_date'] = $found->birth_date;
+		}
+		if ( in_array( $found->gender, array( 'M', 'F' ), true ) ) {
+			$data['gender'] = $found->gender;
+		}
+		if ( $found->club ) {
+			$data['club'] = OWLM_Data::nice_name( OWLM_Data::canonical_club( $found->club ) );
+		}
+		if ( ! empty( $found->district ) ) {
+			$data['district'] = OWLM_Data::district_name( $found->district );
+		}
+		self::save_lifter_row( $l->entry_id, $l->competition_id, $data, $l->id );
+		return true;
+	}
+
+	/**
+	 * Kontrollerar alla lyftare utan Licens OK mot licenslistan.
+	 *
+	 * @return array{0:int,1:int} Antal som blev klara och antal som fortfarande saknas.
+	 */
+	public static function check_all_licenses( $competition_id ) {
+		$done = 0;
+		$left = 0;
+		foreach ( self::lifters_for_competition( $competition_id ) as $l ) {
+			if ( self::LICENSE_OK === $l->license_status ) {
+				continue;
+			}
+			if ( self::apply_license( $l->id ) ) {
+				++$done;
+			} else {
+				++$left;
+			}
+		}
+		return array( $done, $left );
+	}
+
 	public static function entry_total( $lifter ) {
 		return (int) $lifter->snatch_decl + (int) $lifter->cj_decl;
 	}

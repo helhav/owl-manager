@@ -65,6 +65,10 @@ Varje ny lyftare i formuläret har en sökruta. Man skriver minst tre bokstäver
 
 Domare som föreningen anmäler har samma sökruta mot domarregistret. Där söker man på förnamn, efternamn eller förening, och en träff fyller i domarnummer och namn. Om en lista inte är inläst säger sökrutan det tydligt.
 
+## Anmälda
+
+Sidan Anmälda har tre flikar per tävling. Föreningar visar kontaktuppgifter, lag och betalning. Lyftare och Domare listar alla med förening och har Ändra, Ta bort och Lägg till. Arrangören kan lägga in lyftare och domare åt en förening som inte har anmält sig själv. Lyftare kan hämta sina uppgifter från licenslistan, på licensnummer eller namn och födelsedatum, och knappen Kontrollera alla mot licenslistan sätter Licens OK på alla som finns där. En borttagen lyftare lämnar sin betalda plats kvar hos föreningen.
+
 ## Genvägar och förhandsgranskning
 
 - **Förhandsgranska** finns på varje tävling: i en ruta till höger när du redigerar, under namnet i tävlingslistan och i WordPress egen förhandsgranskning. Sidan visar kortet och formuläret som föreningarna ser dem när tävlingen är öppen, även om den är dold eller ett utkast. Bara administratörer ser den, och det går inte att spara därifrån.

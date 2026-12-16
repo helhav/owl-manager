@@ -19,7 +19,7 @@ class OWLM_Admin {
 
 	public static function menu() {
 		$parent = 'edit.php?post_type=' . OWLM_Competitions::POST_TYPE;
-		add_submenu_page( $parent, 'Anmälda', 'Anmälda', OWLM_Export::capability(), 'owlm-entries', array( __CLASS__, 'entries_page' ) );
+		add_submenu_page( $parent, 'Anmälda', 'Anmälda', OWLM_Export::capability(), 'owlm-entries', array( 'OWLM_Entries_Admin', 'page' ) );
 		add_submenu_page( $parent, 'Licenser och domare', 'Licenser och domare', OWLM_Export::capability(), 'owlm-registers', array( __CLASS__, 'registers_page' ) );
 		add_submenu_page( $parent, 'Inställningar', 'Inställningar', 'manage_options', 'owlm-settings', array( __CLASS__, 'settings_page' ) );
 	}
@@ -252,97 +252,5 @@ class OWLM_Admin {
 				esc_url( admin_url( 'edit.php?post_type=' . OWLM_Competitions::POST_TYPE . '&page=owlm-settings' ) )
 			);
 		}
-	}
-
-	public static function entries_page() {
-		$competitions = get_posts(
-			array(
-				'post_type'      => OWLM_Competitions::POST_TYPE,
-				'post_status'    => array( 'publish', 'draft', 'private' ),
-				'posts_per_page' => 200,
-				'orderby'        => 'date',
-				'order'          => 'DESC',
-			)
-		);
-		$current = absint( $_GET['competition'] ?? ( $competitions[0]->ID ?? 0 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$c       = $current ? OWLM_Competitions::get( $current ) : null;
-		?>
-		<div class="wrap">
-			<h1>Anmälda</h1>
-			<form method="get">
-				<input type="hidden" name="post_type" value="<?php echo esc_attr( OWLM_Competitions::POST_TYPE ); ?>">
-				<input type="hidden" name="page" value="owlm-entries">
-				<select name="competition" onchange="this.form.submit()">
-					<?php foreach ( $competitions as $p ) : ?>
-						<option value="<?php echo (int) $p->ID; ?>" <?php selected( $current, $p->ID ); ?>><?php echo esc_html( $p->post_title ); ?></option>
-					<?php endforeach; ?>
-				</select>
-			</form>
-			<?php
-			if ( ! $c ) {
-				echo '<p>Ingen tävling vald.</p></div>';
-				return;
-			}
-			$export = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export&competition=' . $c['id'] ), 'owlm_export_' . $c['id'] );
-			printf( '<p><a class="button button-primary" href="%s">Ladda ner OWLCMS-fil</a></p>', esc_url( $export ) );
-
-			$teams = OWLM_Data::team_types();
-			foreach ( OWLM_Registrations::entries_for_competition( $c['id'] ) as $e ) {
-				$lifters = OWLM_Registrations::get_lifters( $e->id );
-				$unpaid  = OWLM_Registrations::unpaid_count( $e, count( $lifters ) );
-				$labels  = array_map(
-					static function ( $k ) use ( $teams ) {
-						return $teams[ $k ] ?? $k;
-					},
-					array_filter( explode( ',', (string) $e->team_types ) )
-				);
-				$user = get_userdata( $e->user_id );
-				printf( '<h2>%s</h2>', esc_html( $e->club ) );
-				printf(
-					'<p>%s · %s · %s<br>%d lyftare, %d betalda platser%s%s</p>',
-					esc_html( $e->contact_name ),
-					esc_html( ! empty( $e->contact_email ) ? $e->contact_email : ( $user ? $user->user_email : '' ) ),
-					esc_html( $e->contact_phone ),
-					count( $lifters ),
-					(int) $e->paid_slots,
-					$unpaid ? ' · <strong style="color:#b32d2e">' . (int) $unpaid . ' obetalda</strong>' : '',
-					$labels ? ' · Lag: ' . esc_html( implode( ', ', $labels ) ) : ''
-				);
-				if ( $e->note ) {
-					printf( '<p><em>%s</em></p>', esc_html( $e->note ) );
-				}
-				echo '<table class="widefat striped"><thead><tr><th>Licens</th><th>Namn</th><th>Född</th><th>Kön</th><th>Klass</th><th>Ryck</th><th>Stöt</th><th>Total</th><th>PB r/s/t</th><th>Coach</th><th>Distrikt</th><th>Notering</th></tr></thead><tbody>';
-				foreach ( $lifters as $l ) {
-					$note = array();
-					if ( OWLM_Registrations::LICENSE_ORDERED === $l->license_status ) {
-						$note[] = '<strong style="color:#b32d2e">Licens beställd</strong>';
-					}
-					if ( $l->out_of_competition ) {
-						$note[] = 'Utom tävlan';
-					}
-					if ( $l->judge_nr ) {
-						$note[] = 'Domare ' . esc_html( $l->judge_nr );
-					}
-					printf(
-						'<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
-						esc_html( $l->license ),
-						esc_html( $l->first_name . ' ' . $l->last_name ),
-						esc_html( (string) $l->birth_date ),
-						esc_html( $l->gender ),
-						esc_html( $l->weight_class ),
-						(int) $l->snatch_decl,
-						(int) $l->cj_decl,
-						(int) OWLM_Registrations::entry_total( $l ),
-						esc_html( implode( '/', array( (string) $l->pb_snatch, (string) $l->pb_cj, (string) $l->pb_total ) ) ),
-						esc_html( $l->coach ),
-						esc_html( $l->district ),
-						wp_kses( implode( ', ', $note ), array( 'strong' => array( 'style' => true ) ) )
-					);
-				}
-				echo '</tbody></table>';
-			}
-			?>
-		</div>
-		<?php
 	}
 }
