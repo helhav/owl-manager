@@ -136,3 +136,14 @@
 /* Förhandsvisning för administratören */
 .owlm-preview { background: #fff8c5; border: 1px solid #d4a72c; border-radius: var(--owlm-radius); padding: .8rem 1rem; margin: 0 0 1rem; }
 .owlm-preview__label { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--owlm-muted); margin: 1.2rem 0 .5rem; }
+
+/* Sök i licenslistan */
+.owlm-search { background: var(--owlm-bg); border: 1px dashed var(--owlm-border); border-radius: 8px; padding: .75rem; margin: 0 0 .75rem; }
+.owlm-search input[type=search] { width: 100%; min-height: 44px; padding: .5rem .65rem; font: inherit; font-size: 16px; border: 1px solid var(--owlm-border); border-radius: 8px; background: #fff; }
+.owlm-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.owlm-hit { width: 100%; min-height: 48px; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; text-align: left; padding: .5rem .75rem; font: inherit; background: #fff; border: 1px solid var(--owlm-border); border-radius: 8px; cursor: pointer; color: inherit; }
+.owlm-hit:hover, .owlm-hit:focus { border-color: var(--owlm-accent); outline: none; }
+.owlm-hit small { color: var(--owlm-muted); }
+.owlm-nohit { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 8px; padding: .75rem; margin-top: .5rem; }
+.owlm-nohit p { margin: 0 0 .6rem; }
+.owlm-nohit[hidden] { display: none; }

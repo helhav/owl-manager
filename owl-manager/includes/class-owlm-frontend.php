@@ -60,6 +60,7 @@ class OWLM_Frontend {
 		wp_enqueue_script( 'owlm' );
 		$data = array(
 			'restUrl' => esc_url_raw( rest_url( 'owlm/v1/license/' ) ),
+			'searchUrl' => esc_url_raw( rest_url( 'owlm/v1/search' ) ),
 			'nonce'   => wp_create_nonce( 'wp_rest' ),
 		);
 		if ( $competition ) {
@@ -492,6 +493,9 @@ class OWLM_Frontend {
 					<button type="button" class="owlm-icon" data-owlm-remove aria-label="Ta bort lyftare">✕</button>
 				<?php endif; ?>
 			</div>
+			<?php if ( $editable && '' === (string) $v( 'license' ) && '' === (string) $v( 'last_name' ) ) : ?>
+				<?php self::render_search(); ?>
+			<?php endif; ?>
 			<div class="owlm-grid">
 				<label>Licensnummer
 					<input type="text" name="<?php echo esc_attr( $name( 'license' ) ); ?>" value="<?php echo esc_attr( $v( 'license' ) ); ?>" inputmode="text" autocomplete="off" data-owlm-license<?php echo $dis; ?>>
@@ -545,6 +549,36 @@ class OWLM_Frontend {
 			</details>
 			<label class="owlm-check"><input type="checkbox" name="<?php echo esc_attr( $name( 'out_of_competition' ) ); ?>" value="1" <?php checked( ! empty( $l['out_of_competition'] ) ); ?><?php echo $dis; ?>> Tävlar utom tävlan</label>
 		</li>
+		<?php
+	}
+
+	/**
+	 * Sökruta i licenslistan överst på en ny lyftare. Fälten saknar name och skickas inte.
+	 */
+	private static function render_search() {
+		static $options = null;
+		if ( null === $options ) {
+			$options = '<option value="">Alla föreningar</option>';
+			foreach ( OWLM_Data::clubs_by_district() as $district => $clubs ) {
+				$options .= '<optgroup label="' . esc_attr( $district ) . '">';
+				foreach ( $clubs as $club ) {
+					$options .= '<option value="' . esc_attr( $club ) . '">' . esc_html( $club ) . '</option>';
+				}
+				$options .= '</optgroup>';
+			}
+		}
+		?>
+		<div class="owlm-search" data-owlm-search>
+			<div class="owlm-grid owlm-grid--2">
+				<label>Sök i licenslistan<input type="search" placeholder="Skriv minst tre bokstäver" autocomplete="off" autocapitalize="words" enterkeyhint="search" data-owlm-search-q></label>
+				<label>Förening<select data-owlm-search-club><?php echo $options; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- byggd med esc_ ovan. ?></select></label>
+			</div>
+			<ul class="owlm-hits" data-owlm-hits aria-live="polite"></ul>
+			<div class="owlm-nohit" data-owlm-nohit hidden>
+				<p><strong>Hittar du inte lyftaren?</strong> Då behöver hen ansöka om licens hos STF. Du kan ändå anmäla lyftaren och fylla i uppgifterna själv.</p>
+				<button type="button" class="owlm-btn" data-owlm-manual>Fyll i för hand</button>
+			</div>
+		</div>
 		<?php
 	}
 

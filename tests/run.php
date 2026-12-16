@@ -233,6 +233,11 @@ $before = OWLM_Data::clubs_by_district();
 $added  = OWLM_Data::merge_clubs( array( 'SPÅRVÄGENS TLK' => 'STOCKHOLMS TF', 'NYA KLUBBEN AK' => 'STOCKHOLMS TF' ) );
 check( 1 === $added && in_array( 'Nya Klubben AK', OWLM_Data::clubs_by_district()['Stockholms TF'], true ), 'bara saknade föreningar läggs till' );
 
+echo "Sök i licenslistan\n";
+$pub = OWLM_Licenses::public_row( (object) array( 'license' => 'STF000007', 'first_name' => 'ANNA-KARIN', 'last_name' => 'BERGKVIST', 'club' => 'SPÅRVÄGENS TLK', 'gender' => 'F', 'birth_date' => '2000-08-22' ) );
+check( 'Anna-Karin' === $pub['first_name'] && 'Bergkvist' === $pub['last_name'] && 'Spårvägens TLK' === $pub['club'], 'snygga namn i träfflistan' );
+check( '2000' === $pub['birth_year'] && ! isset( $pub['birth_date'] ), 'bara födelseår i träfflistan' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

@@ -186,8 +186,147 @@
 		}, 350));
 	}
 
+	/* Sök i licenslistan */
+	function fold(t) {
+		return (t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+	}
+	function ownClub() {
+		var pick = form.querySelector('[name="club_pick"]');
+		if (!pick) {
+			return '';
+		}
+		if (pick.value === '__annan') {
+			var other = form.querySelector('[name="club_other"]');
+			return other ? other.value : '';
+		}
+		return pick.value;
+	}
+	function initSearch(row) {
+		var sel = row.querySelector('[data-owlm-search-club]');
+		if (!sel || sel.getAttribute('data-init')) {
+			return;
+		}
+		sel.setAttribute('data-init', '1');
+		var own = fold(ownClub());
+		for (var i = 0; i < sel.options.length; i++) {
+			if (own && fold(sel.options[i].value) === own) {
+				sel.value = sel.options[i].value;
+			}
+		}
+	}
+	var searchTimers = new WeakMap();
+	var hitData = new WeakMap();
+	function search(row) {
+		var box = row.querySelector('[data-owlm-search]');
+		if (!box || !cfg.searchUrl) {
+			return;
+		}
+		initSearch(row);
+		var q = box.querySelector('[data-owlm-search-q]').value.trim();
+		var club = box.querySelector('[data-owlm-search-club]').value;
+		var hits = box.querySelector('[data-owlm-hits]');
+		var nohit = box.querySelector('[data-owlm-nohit]');
+		clearTimeout(searchTimers.get(box));
+		if (q.length < 3) {
+			hits.innerHTML = '';
+			nohit.hidden = true;
+			return;
+		}
+		searchTimers.set(box, setTimeout(function () {
+			var url = cfg.searchUrl + (cfg.searchUrl.indexOf('?') === -1 ? '?' : '&') + 'q=' + encodeURIComponent(q) + '&club=' + encodeURIComponent(club);
+			fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } })
+				.then(function (r) { return r.ok ? r.json() : null; })
+				.then(function (data) {
+					if (!data) {
+						return;
+					}
+					hits.innerHTML = '';
+					(data.hits || []).forEach(function (h) {
+						var li = document.createElement('li');
+						var b = document.createElement('button');
+						b.type = 'button';
+						b.className = 'owlm-hit';
+						b.setAttribute('data-owlm-hit', '');
+						var strong = document.createElement('strong');
+						strong.textContent = h.first_name + ' ' + h.last_name;
+						var small = document.createElement('small');
+						small.textContent = [h.club, h.birth_year ? 'född ' + h.birth_year : ''].filter(Boolean).join(' · ');
+						b.appendChild(strong);
+						b.appendChild(small);
+						hitData.set(b, h);
+						li.appendChild(b);
+						hits.appendChild(li);
+					});
+					var none = !(data.hits || []).length && data.listLoaded;
+					nohit.hidden = !none;
+					var tip = nohit.querySelector('[data-owlm-tip]');
+					if (tip) {
+						tip.remove();
+					}
+					if (none && club) {
+						var p = document.createElement('p');
+						p.setAttribute('data-owlm-tip', '');
+						p.textContent = 'Tips: välj Alla föreningar om lyftaren har licens i en annan förening.';
+						nohit.insertBefore(p, nohit.querySelector('[data-owlm-manual]'));
+					}
+				})
+				.catch(function () {});
+		}, 300));
+	}
+	function pickHit(row, h) {
+		var set = function (sel, val) {
+			var el = row.querySelector(sel);
+			if (el && val) {
+				el.value = val;
+			}
+		};
+		set('[data-owlm-first]', h.first_name);
+		set('[data-owlm-last]', h.last_name);
+		var g = row.querySelector('[data-owlm-gender]');
+		if (g && h.gender) {
+			g.value = h.gender;
+			setClasses(row);
+		}
+		var clubInput = row.querySelector('input[name$="[club]"]');
+		if (clubInput && h.club && fold(h.club) !== fold(ownClub())) {
+			clubInput.value = h.club;
+		}
+		var ordered = row.querySelector('input[name$="[license_ordered]"]');
+		if (ordered) {
+			ordered.checked = false;
+		}
+		var lic = row.querySelector('[data-owlm-license]');
+		lic.value = h.license;
+		setName(row);
+		row.querySelector('[data-owlm-search]').remove();
+		lookup(row, lic);
+		var sn = row.querySelector('[data-owlm-sn]');
+		if (sn) {
+			sn.focus();
+		}
+	}
+
+	form.addEventListener('focusin', function (e) {
+		if (e.target.matches('[data-owlm-search-q]')) {
+			initSearch(e.target.closest('[data-owlm-lifter]'));
+		}
+	});
+	form.addEventListener('keydown', function (e) {
+		if (e.key === 'Enter' && e.target.matches('[data-owlm-search-q]')) {
+			e.preventDefault();
+			var first = e.target.closest('[data-owlm-search]').querySelector('[data-owlm-hit]');
+			if (first) {
+				first.click();
+			}
+		}
+	});
+
 	form.addEventListener('input', function (e) {
 		var row = e.target.closest('[data-owlm-lifter]');
+		if (row && e.target.matches('[data-owlm-search-q]')) {
+			search(row);
+			return;
+		}
 		if (e.target.matches('[data-owlm-extra]')) {
 			update();
 		}
@@ -206,12 +345,29 @@
 	form.addEventListener('change', function (e) {
 		if (e.target.matches('[data-owlm-gender]')) {
 			setClasses(e.target.closest('[data-owlm-lifter]'));
+		} else if (e.target.matches('[data-owlm-search-club]')) {
+			search(e.target.closest('[data-owlm-lifter]'));
 		}
 	});
 
 	form.addEventListener('click', function (e) {
+		var hit = e.target.closest('[data-owlm-hit]');
+		if (hit && hitData.has(hit)) {
+			pickHit(hit.closest('[data-owlm-lifter]'), hitData.get(hit));
+			return;
+		}
+		if (e.target.closest('[data-owlm-manual]')) {
+			var mrow = e.target.closest('[data-owlm-lifter]');
+			var ord = mrow.querySelector('input[name$="[license_ordered]"]');
+			if (ord) {
+				ord.checked = true;
+			}
+			mrow.querySelector('[data-owlm-search]').remove();
+			mrow.querySelector('[data-owlm-first]').focus();
+			return;
+		}
 		if (e.target.closest('[data-owlm-add]')) {
-			addRow(list, tpl, '[data-owlm-license]');
+			addRow(list, tpl, '[data-owlm-search-q],[data-owlm-license]');
 		} else if (e.target.closest('[data-owlm-add-official]')) {
 			addRow(officials, officialTpl);
 		} else if (e.target.closest('[data-owlm-remove]')) {
