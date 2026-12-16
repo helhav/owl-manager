@@ -16,6 +16,10 @@ class OWLM_Frontend {
 	const ENDPOINT   = 'anmalningar';
 	const QUERY_ARG  = 'owlm_tavling';
 	const MY_ARG     = 'owlm_mina';
+	const PREVIEW_ARG = 'owlm_preview';
+
+	/** Sant när en administratör förhandsgranskar en tävling. */
+	private static $preview = false;
 	const FLASH_TTL  = 600;
 
 	public static function init() {
@@ -84,6 +88,9 @@ class OWLM_Frontend {
 		$id = isset( $_GET[ self::QUERY_ARG ] ) ? absint( $_GET[ self::QUERY_ARG ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( $id ) {
 			$c = OWLM_Competitions::get( $id );
+			if ( $c && self::can_preview() ) {
+				return self::render_preview( $c );
+			}
 			if ( $c && OWLM_Competitions::is_visible( $c ) ) {
 				return self::render_form( $c );
 			}
@@ -445,7 +452,11 @@ class OWLM_Frontend {
 						<input type="number" name="extra_slots" min="0" max="50" value="0" inputmode="numeric" data-owlm-extra>
 					</label>
 					<?php endif; ?>
+					<?php if ( self::$preview ) : ?>
+					<button type="button" class="owlm-btn owlm-btn--primary" disabled>Förhandsvisning, går inte att spara</button>
+					<?php else : ?>
 					<button type="submit" class="owlm-btn owlm-btn--primary" data-owlm-submit>Spara anmälan</button>
+					<?php endif; ?>
 				</div>
 				<?php endif; ?>
 			</form>
@@ -791,7 +802,55 @@ class OWLM_Frontend {
 	}
 
 	public static function form_url( $competition_id ) {
+		if ( self::$preview ) {
+			return self::preview_url( $competition_id );
+		}
 		return add_query_arg( self::QUERY_ARG, (int) $competition_id, self::list_url() );
+	}
+
+	/** Förhandsvisning för administratörer, fungerar även för dolda tävlingar och utkast. */
+	public static function preview_url( $competition_id ) {
+		return add_query_arg(
+			array(
+				self::QUERY_ARG   => (int) $competition_id,
+				self::PREVIEW_ARG => 1,
+			),
+			self::list_url()
+		);
+	}
+
+	private static function can_preview() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return isset( $_GET[ self::PREVIEW_ARG ] ) && current_user_can( OWLM_Export::capability() );
+	}
+
+	/**
+	 * Visar tävlingen som föreningarna ser den när den är öppen: kortet i listan och formuläret.
+	 */
+	private static function render_preview( array $c ) {
+		self::$preview = true;
+		$statuses      = OWLM_Data::statuses();
+		$now           = $c['published'] ? ( $statuses[ $c['status'] ] ?? '' ) : 'Utkast, inte publicerad';
+		$edit          = get_edit_post_link( $c['id'] );
+
+		$sim              = $c;
+		$sim['published'] = true;
+		$sim['status']    = OWLM_Data::STATUS_OPEN;
+
+		self::enqueue( $sim );
+		ob_start();
+		echo '<div class="owlm">';
+		printf(
+			'<div class="owlm-preview" role="note"><strong>Förhandsvisning.</strong> Så här ser tävlingen ut för föreningarna när den är öppen. Bara du ser den här sidan. Läge just nu: %s.%s</div>',
+			esc_html( $now ),
+			$edit ? ' <a href="' . esc_url( $edit ) . '">Ändra tävlingen</a>' : ''
+		);
+		echo '<h3 class="owlm-preview__label">Kortet i tävlingslistan</h3><ul class="owlm-cards">';
+		self::render_card( $sim );
+		echo '</ul><h3 class="owlm-preview__label">Anmälningsformuläret</h3>';
+		echo '</div>';
+		$html = ob_get_clean();
+		return $html . self::render_form( $sim );
 	}
 
 	/** Mina anmälningar direkt på anmälningssidan, oberoende av WooCommerce. */

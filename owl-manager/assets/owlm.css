@@ -132,3 +132,7 @@
 }
 .owlm-club { display: grid; gap: .75rem; }
 .owlm-club [hidden] { display: none; }
+
+/* Förhandsvisning för administratören */
+.owlm-preview { background: #fff8c5; border: 1px solid #d4a72c; border-radius: var(--owlm-radius); padding: .8rem 1rem; margin: 0 0 1rem; }
+.owlm-preview__label { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--owlm-muted); margin: 1.2rem 0 .5rem; }

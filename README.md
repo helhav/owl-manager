@@ -59,6 +59,12 @@ Varje gång en anmälan sparas får föreningen ett mejl med lyftarna och en lä
 
 Både tävlingslicenserna och domarlicenserna kan laddas upp precis som STF skickar dem, under Register. Från tävlingslicenserna hämtas distriktet för varje lyftare, och föreningar som saknas i föreningslistan läggs till. Domarfilen i OWLCMS-format läses med namn, domarnummer, nivå, förening och distrikt.
 
+## Genvägar och förhandsgranskning
+
+- **Förhandsgranska** finns på varje tävling: i en ruta till höger när du redigerar, under namnet i tävlingslistan och i WordPress egen förhandsgranskning. Sidan visar kortet och formuläret som föreningarna ser dem när tävlingen är öppen, även om den är dold eller ett utkast. Bara administratörer ser den, och det går inte att spara därifrån.
+- **Owl-menyn** i det svarta adminfältet har länkar till anmälningssidan, tävlingarna, Anmälda, Körschema, Register, Inställningar och WooCommerce. Filtret `owlm_shortcuts` kan ändra länkarna.
+- **Rutan Tävlingsanmälan** på Adminpanelen visar kommande tävlingar med läge och antal anmälda.
+
 ## Test
 
 ```
