@@ -17,6 +17,19 @@ class OWLM_Xlsx {
 	 * @throws RuntimeException Om filen inte går att läsa.
 	 */
 	public static function read_first_sheet( $path ) {
+		$sheets = self::read_sheets( $path, 1 );
+		return $sheets ? reset( $sheets ) : array();
+	}
+
+	/**
+	 * Läser alla blad i en xlsx-fil.
+	 *
+	 * @param string $path  Sökväg till filen.
+	 * @param int    $limit Högst så många blad (0 = alla).
+	 * @return array<string,array<int,array<int,string>>> Bladnamn => rader med kolumnindex från 0.
+	 * @throws RuntimeException Om filen inte går att läsa.
+	 */
+	public static function read_sheets( $path, $limit = 0 ) {
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			throw new RuntimeException( 'Servern saknar stöd för ZipArchive.' );
 		}
@@ -34,13 +47,25 @@ class OWLM_Xlsx {
 			}
 		}
 
-		$sheet_path = self::first_sheet_path( $zip );
-		$xml        = $zip->getFromName( $sheet_path );
+		$out = array();
+		foreach ( self::sheet_paths( $zip ) as $name => $sheet_path ) {
+			$xml = $zip->getFromName( $sheet_path );
+			if ( false === $xml ) {
+				continue;
+			}
+			$out[ $name ] = self::parse_sheet( $xml, $shared );
+			if ( $limit && count( $out ) >= $limit ) {
+				break;
+			}
+		}
 		$zip->close();
-		if ( false === $xml ) {
+		if ( ! $out ) {
 			throw new RuntimeException( 'Hittade inget kalkylblad i filen.' );
 		}
+		return $out;
+	}
 
+	private static function parse_sheet( $xml, array $shared ) {
 		$doc  = self::load_xml( $xml );
 		$rows = array();
 		foreach ( $doc->sheetData->row as $row ) {
@@ -247,25 +272,28 @@ class OWLM_Xlsx {
 		return $n - 1;
 	}
 
-	private static function first_sheet_path( ZipArchive $zip ) {
+	/**
+	 * Bladens namn och sökvägar i arbetsbokens ordning.
+	 */
+	private static function sheet_paths( ZipArchive $zip ) {
 		$wb   = $zip->getFromName( 'xl/workbook.xml' );
 		$rels = $zip->getFromName( 'xl/_rels/workbook.xml.rels' );
 		if ( false === $wb || false === $rels ) {
-			return 'xl/worksheets/sheet1.xml';
+			return array( 'Blad1' => 'xl/worksheets/sheet1.xml' );
 		}
-		$wb_doc = self::load_xml( $wb );
-		$first  = $wb_doc->sheets->sheet[0] ?? null;
-		if ( ! $first ) {
-			return 'xl/worksheets/sheet1.xml';
-		}
-		$rid = (string) $first->attributes( 'http://schemas.openxmlformats.org/officeDocument/2006/relationships' )['id'];
+		$targets = array();
 		foreach ( self::load_xml( $rels )->Relationship as $rel ) {
-			if ( (string) $rel['Id'] === $rid ) {
-				$target = ltrim( (string) $rel['Target'], '/' );
-				return str_starts_with( $target, 'xl/' ) ? $target : 'xl/' . $target;
+			$target                          = ltrim( (string) $rel['Target'], '/' );
+			$targets[ (string) $rel['Id'] ] = str_starts_with( $target, 'xl/' ) ? $target : 'xl/' . $target;
+		}
+		$out = array();
+		foreach ( self::load_xml( $wb )->sheets->sheet as $sheet ) {
+			$rid = (string) $sheet->attributes( 'http://schemas.openxmlformats.org/officeDocument/2006/relationships' )['id'];
+			if ( isset( $targets[ $rid ] ) ) {
+				$out[ (string) $sheet['name'] ] = $targets[ $rid ];
 			}
 		}
-		return 'xl/worksheets/sheet1.xml';
+		return $out ? $out : array( 'Blad1' => 'xl/worksheets/sheet1.xml' );
 	}
 
 	private static function rich_text( $node ) {

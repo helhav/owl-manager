@@ -267,6 +267,49 @@ $pub = OWLM_Licenses::public_row( (object) array( 'license' => 'STF000007', 'fir
 check( 'Anna-Karin' === $pub['first_name'] && 'Bergkvist' === $pub['last_name'] && 'Spårvägens TLK' === $pub['club'], 'snygga namn i träfflistan' );
 check( '2000' === $pub['birth_year'] && ! isset( $pub['birth_date'] ), 'bara födelseår i träfflistan' );
 
+echo "Testtävling från körschema\n";
+$sheets = array(
+	'Körschema'       => array( 0 => array( '', '', 'Serietävling 4 - 2026' ), 6 => array( '', '', 'Domare', 'Roll', 'Förening', 'Kommentar' ) ),
+	'Anmälda lyftare' => array(
+		array( 'Membership #', 'Last Name', 'First Name', 'Team', 'Birth Date or Birth Year', 'M/F', 'Category', 'Entry Total', 'Session', 'B.W.', 'Snatch decl.', 'C&J decl.' ),
+		array( 'STF000102', 'ENGMAN', 'DANIEL', 'HÄGERSTEN TLK', '30251.0', 'M', '', '150.0', 'M1', '', '65.0', '85.0' ),
+		array( 'Under registrering', 'BLYCKERT', 'ANNA', 'BECOME AN ATHLETE SS', '1995-06-29', 'F', '', '110', 'F2', '', '45', '65' ),
+	),
+	'Klovare'         => array(
+		array( 'Klovare', '', '0.375', '0.4666' ),
+		array( 'Förening', 'Tävlar i grupp', 'M1', 'F1' ),
+		array( 'NORDIC AK', '', 'Klovare', '' ),
+		array( 'NORDIC AK', '', 'Klovare', '' ),
+		array( 'SPÅRVÄGENS TLK', '', '', 'Klovare' ),
+	),
+	'Domare'          => array(
+		0 => array( '', 'DOMARSCHEMA' ),
+		3 => array( '', 'Domare', '', 'Behörighet', 'Förening', 'E-post', 'Telefonnr.', '1', '2', 'M1' ),
+		4 => array( '', 'ENGMAN Daniel D-389', 'Tävlar', '', 'HÄGERSTENS TK', 'd@example.test', '070', '', '', 'x' ),
+		5 => array( '', 'ENGDAHL, Emma K2-231', '', '', 'VÄSBY AK', 'e@example.test', '073' ),
+		6 => array( '', 'Hagman Elisabeth K1-007', '', '', 'SPÅRVÄGENS TLK', 'h@example.test', '070' ),
+	),
+	'Antal - grupp'   => array( array( 'Förening', 'M1', 'F1', 'Totalt' ), array( 'ALLMÄNNA SK', '3', '3', '6' ) ),
+	'domare owl'      => array(
+		array( 'Grupp', 'Plattform', 'Beskrivning', 'Invägningstid', 'Starttid', 'Invägningsdomarel 1', 'Speaker', 'CM 2', 'Domare 1', 'Domare 2', 'Domare 3' ),
+		array( 'M1', 'A', 'M1', '2026-09-26 07:45:00', '2026-09-26 09:00:00', 'HAVLUND Helena F-279', 'KLING Patrick D-369', 'ENGDAHL, Emma K2-231', 'BERG Johan D-403', 'Hagman Elisabeth K1-007', 'KIBAMBE RAMLJAK, Myriam D-436' ),
+	),
+	'Kontakter'       => array( array( 'Förening', 'Kontaktperson', 'E-post', 'Telefon' ), array( 'Hägersten TLK', 'Kim Kontakt', 'kim@example.test', '08-1' ) ),
+);
+$imp = OWLM_Import::parse( $sheets );
+check( 2 === count( $imp['lifters'] ) && 'Daniel' === $imp['lifters'][0]['first_name'] && 'Engman' === $imp['lifters'][0]['last_name'], 'lyftare läses från OWLCMS-bladet' );
+check( '1982-10-27' === $imp['lifters'][0]['birth_date'] && 65 === $imp['lifters'][0]['snatch_decl'] && 'M1' === $imp['lifters'][0]['session'], 'datum, startvikt och grupp' );
+check( '' === $imp['lifters'][1]['license'] && 'Under registrering' === $imp['lifters'][1]['license_note'], 'text i licenskolumnen blir licens beställd' );
+check( 3 === count( $imp['officials'] ) && $imp['officials'][0]['competes'] && ! $imp['officials'][1]['competes'], 'domare och vem som tävlar' );
+check( array( 'first_name' => 'Emma', 'last_name' => 'Engdahl', 'judge_nr' => 'K2-231' ) === OWLM_Import::parse_judge_name( 'ENGDAHL, Emma K2-231' ), 'namn med komma' );
+check( array( 'first_name' => 'Elisabeth', 'last_name' => 'Hagman', 'judge_nr' => 'K1-007' ) === OWLM_Import::parse_judge_name( 'Hagman Elisabeth K1-007' ), 'namn utan versaler' );
+check( 'Kibambe Ramljak' === OWLM_Import::parse_judge_name( 'KIBAMBE RAMLJAK, Myriam D-436' )['last_name'], 'dubbelt efternamn' );
+$s1 = $imp['sessions'][0] ?? array();
+check( 'M1' === ( $s1['name'] ?? '' ) && '2026-09-26 09:00' === $s1['start_at'] && 'M' === $s1['gender'], 'grupp med starttid' );
+check( 'ENGDAHL Emma K2-231' === ( $s1['officials']['marshal2'] ?? '' ) && 'HAGMAN Elisabeth K1-007' === ( $s1['officials']['ref2'] ?? '' ) && 'HAVLUND Helena F-279' === ( $s1['officials']['weighin1'] ?? '' ), 'funktionärer i rätt roll' );
+check( array( 'M1' => array( 'Nordic AK' => 2 ), 'F1' => array( 'Spårvägens TLK' => 1 ) ) === $imp['loaders'], 'klovare per grupp och förening' );
+check( 'kim@example.test' === ( $imp['contacts']['Hägersten TLK']['email'] ?? '' ), 'kontaktpersoner per förening' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

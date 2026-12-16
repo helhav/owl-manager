@@ -75,6 +75,12 @@ När en förening väljer en lyftare som finns i domarregistret, med samma namn 
 
 Körschemat följer valet. Förmiddag är grupper som startar före ett klockslag som ställs in per tävling, normalt 12.00. En domare som lyfter dömer aldrig sin egen grupp och normalt inte heller gruppen före eller efter. Det går att stänga av under körschemats inställningar.
 
+## Testläge och testtävlingar
+
+Under Owl → Testläge slår du på testläget. Då skickas inga mejl alls från sajten. De sparas i en logg på samma sida så att du ser vad föreningarna och domarna hade fått. En gul ruta i adminfältet visar att testläget är på.
+
+På samma sida kan du skapa en testtävling från ett körschema i Excel. Lyftare, domare, grupper med tider och funktionärer, klovare och kontaktpersoner läses in. Bladen känns igen på sina rubriker, så både körschemat och OWLCMS-filer fungerar. Varje förening blir en egen anmälan och alla lyftare räknas som betalda. Testtävlingen syns bara för administratörer och tas bort med allt sitt data med en knapp.
+
 ## Genvägar och förhandsgranskning
 
 - **Förhandsgranska** finns på varje tävling: i en ruta till höger när du redigerar, under namnet i tävlingslistan och i WordPress egen förhandsgranskning. Sidan visar kortet och formuläret som föreningarna ser dem när tävlingen är öppen, även om den är dold eller ett utkast. Bara administratörer ser den, och det går inte att spara därifrån.

@@ -24,6 +24,9 @@ function sanitize_title( $text ) {
 	$text = strtr( $text, array( 'å' => 'a', 'ä' => 'a', 'ö' => 'o', 'é' => 'e' ) );
 	return trim( preg_replace( '/[^a-z0-9]+/', '-', $text ), '-' );
 }
+function sanitize_email( $text ) {
+	return filter_var( trim( (string) $text ), FILTER_VALIDATE_EMAIL ) ? trim( (string) $text ) : '';
+}
 function sanitize_text_field( $text ) {
 	return trim( strip_tags( (string) $text ) );
 }
@@ -43,6 +46,7 @@ require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-export.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-schedule.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-competitions.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-account.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-import.php';
 
 $GLOBALS['owlm_failures'] = 0;
 function check( $cond, $label ) {

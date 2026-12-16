@@ -39,6 +39,7 @@ class OWLM_Shortcuts {
 			'schedule' => array( 'Körschema', self::admin_page( 'owlm-schedule' ) ),
 			'register' => array( 'Licenser och domare', self::admin_page( 'owlm-registers' ) ),
 			'settings' => array( 'Inställningar', self::admin_page( 'owlm-settings' ) ),
+			'test'     => array( 'Testläge', self::admin_page( 'owlm-test' ) ),
 		);
 		if ( OWLM_WooCommerce::active() ) {
 			$list['orders'] = array( 'Ordrar', admin_url( 'admin.php?page=wc-orders' ) );

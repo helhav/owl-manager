@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class OWLM_Install {
 
-	const DB_VERSION = '7';
+	const DB_VERSION = '8';
 
 	public static function tables() {
 		global $wpdb;
@@ -43,6 +43,14 @@ class OWLM_Install {
 		$t       = self::tables();
 		$charset = $wpdb->get_charset_collate();
 
+		// Från DB 8 får en tävling ha flera anmälningar utan konto (user_id 0), så
+		// det unika indexet på tävling och användare tas bort. Unikheten för
+		// föreningskonton sköts i koden.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $wpdb->get_var( "SHOW TABLES LIKE '{$t['entries']}'" ) && $wpdb->get_results( "SHOW INDEX FROM {$t['entries']} WHERE Key_name = 'competition_user'" ) ) {
+			$wpdb->query( "ALTER TABLE {$t['entries']} DROP INDEX competition_user" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+
 		// En anmälan per förening (användare) och tävling.
 		dbDelta(
 			"CREATE TABLE {$t['entries']} (
@@ -60,7 +68,7 @@ class OWLM_Install {
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
-				UNIQUE KEY competition_user (competition_id,user_id),
+				KEY competition_id (competition_id),
 				KEY user_id (user_id)
 			) $charset;"
 		);

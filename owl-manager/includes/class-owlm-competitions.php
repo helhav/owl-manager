@@ -128,6 +128,7 @@ class OWLM_Competitions {
 		$c['price']       = (float) $c['price'];
 		$c['max_lifters']    = (int) $c['max_lifters'];
 		$c['judge_discount'] = (float) $c['judge_discount'];
+		$c['test']           = (bool) get_post_meta( $post->ID, '_owlm_test', true );
 		return $c;
 	}
 
@@ -139,11 +140,16 @@ class OWLM_Competitions {
 	}
 
 	public static function is_open( array $c ) {
-		return $c['published'] && OWLM_Data::STATUS_OPEN === $c['status'];
+		return $c['published'] && OWLM_Data::STATUS_OPEN === $c['status'] && self::test_allowed( $c );
 	}
 
 	public static function is_visible( array $c ) {
-		return $c['published'] && OWLM_Data::STATUS_HIDDEN !== $c['status'];
+		return $c['published'] && OWLM_Data::STATUS_HIDDEN !== $c['status'] && self::test_allowed( $c );
+	}
+
+	/** Testtävlingar syns bara för den som får se anmälningarna. */
+	private static function test_allowed( array $c ) {
+		return empty( $c['test'] ) || current_user_can( OWLM_Export::capability() );
 	}
 
 	/**
@@ -167,7 +173,7 @@ class OWLM_Competitions {
 				),
 			)
 		);
-		return array_filter( array_map( array( __CLASS__, 'get' ), wp_list_pluck( $posts, 'ID' ) ) );
+		return array_filter( array_filter( array_map( array( __CLASS__, 'get' ), wp_list_pluck( $posts, 'ID' ) ) ), array( __CLASS__, 'is_visible' ) );
 	}
 
 	public static function add_meta_box() {
