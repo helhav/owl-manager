@@ -147,3 +147,4 @@
 .owlm-nohit { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 8px; padding: .75rem; margin-top: .5rem; }
 .owlm-nohit p { margin: 0 0 .6rem; }
 .owlm-nohit[hidden] { display: none; }
+.owlm [hidden] { display: none !important; }
