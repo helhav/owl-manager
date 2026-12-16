@@ -212,6 +212,15 @@ check( str_contains( $mail, 'Anmälda lyftare (2)' ) && str_contains( $mail, '- 
 check( str_contains( $mail, '?owlm_tavling=748' ) && str_contains( $mail, 'lostpassword' ), 'länk för att ändra och glömt lösenord' );
 check( isset( OWLM_Account::messages()['exists'] ), 'felkoder har text' );
 
+echo "Föreningslista\n";
+$by = OWLM_Data::clubs_by_district();
+check( in_array( 'Spårvägens TLK', $by['Stockholms TF'] ?? array(), true ), 'föreningar grupperas per distrikt' );
+check( 'Spårvägens TLK' === OWLM_Data::canonical_club( '  spårvägens   tlk ' ), 'stavning rättas till listans namn' );
+check( 'Ny Klubb AK' === OWLM_Data::canonical_club( 'Ny Klubb AK' ), 'okänd förening behålls' );
+check( 'Hägersten TLK' === OWLM_Account::posted_club( array( 'club_pick' => 'Hägersten TLK' ) ), 'vald förening' );
+check( 'Egen IF' === OWLM_Account::posted_club( array( 'club_pick' => '__annan', 'club_other' => 'Egen IF' ) ), 'annan förening' );
+check( '' === OWLM_Account::posted_club( array( 'club_pick' => '__annan', 'club_other' => ' ' ) ), 'tom annan förening godtas inte' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

@@ -51,7 +51,7 @@ OWLCMS-filen får då ett andra blad, Sessions, med grupper, tider och funktion�
 
 ## Föreningskonton
 
-Föreningen loggar in eller skapar konto direkt på anmälningssidan, utan att gå via wp-login eller WooCommerce. Inloggad ser man en rad överst med Mina anmälningar och Logga ut. Mina anmälningar finns på anmälningssidan med `?owlm_mina=1`.
+Föreningen loggar in eller skapar konto direkt på anmälningssidan. Förening är obligatorisk och väljs ur listan under Föreningar och distrikt i inställningarna, med "Annan förening" som reserv. Stavningen rättas till listans namn, utan att gå via wp-login eller WooCommerce. Inloggad ser man en rad överst med Mina anmälningar och Logga ut. Mina anmälningar finns på anmälningssidan med `?owlm_mina=1`.
 
 Varje gång en anmälan sparas får föreningen ett mejl med lyftarna och en länk tillbaka till anmälan. Båda delarna går att slå av under Owl Manager → Inställningar. Inloggning har en spärr per IP och kontoskapandet en dold fälla för robotar.
 

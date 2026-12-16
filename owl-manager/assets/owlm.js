@@ -1,5 +1,26 @@
 /* Owl Manager – anmälningsformulär. Inga beroenden. */
 
+/* Föreningsval: visa textfältet när man väljer Annan förening. */
+(function () {
+	'use strict';
+	document.querySelectorAll('[data-owlm-club]').forEach(function (box) {
+		var pick = box.querySelector('[data-owlm-club-pick]');
+		var other = box.querySelector('[data-owlm-club-other]');
+		var input = other && other.querySelector('input');
+		if (!pick || !other || !input) {
+			return;
+		}
+		pick.addEventListener('change', function () {
+			var on = pick.value === '__annan';
+			other.hidden = !on;
+			input.required = on;
+			if (on) {
+				input.focus();
+			}
+		});
+	});
+})();
+
 /* Flikarna Logga in / Skapa konto. */
 (function () {
 	'use strict';

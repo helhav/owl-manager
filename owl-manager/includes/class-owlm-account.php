@@ -29,7 +29,7 @@ class OWLM_Account {
 			'nonce'    => 'Sidan hann bli för gammal. Ladda om och försök igen.',
 			'login'    => 'Fel e-post, användarnamn eller lösenord.',
 			'limit'    => 'För många försök. Vänta en stund och försök igen.',
-			'club'     => 'Fyll i föreningens namn.',
+			'club'     => 'Välj vilken förening du tillhör.',
 			'name'     => 'Fyll i ditt namn.',
 			'email'    => 'Fyll i en giltig e-postadress.',
 			'exists'   => 'Det finns redan ett konto med den e-postadressen. Logga in i stället, eller klicka på Glömt lösenord.',
@@ -104,7 +104,7 @@ class OWLM_Account {
 			printf( '<input type="hidden" name="redirect_to" value="%s">', esc_attr( $redirect ) );
 			echo '<p class="owlm-hint">Ett konto per förening räcker. Med kontot kan du se och ändra anmälan så länge tävlingen är öppen för ändringar.</p>';
 			echo '<div class="owlm-grid owlm-grid--2">';
-			echo '<label>Förening<input type="text" name="club" autocomplete="organization" required></label>';
+			echo self::club_field(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escapas i club_field().
 			echo '<label>Ditt namn<input type="text" name="name" autocomplete="name" required></label>';
 			echo '<label>E-post<input type="email" name="email" autocomplete="email" required autocapitalize="off" spellcheck="false"></label>';
 			echo '<label>Telefon<input type="tel" name="phone" autocomplete="tel"></label>';
@@ -139,6 +139,57 @@ class OWLM_Account {
 			esc_url( OWLM_Frontend::my_url() ),
 			esc_url( wp_logout_url( OWLM_Frontend::list_url() ) )
 		);
+	}
+
+	/**
+	 * Obligatoriskt val av förening ur STF:s lista, med "Annan förening" som sista utväg.
+	 */
+	public static function club_field( $value = '', $disabled = '' ) {
+		$value  = OWLM_Data::canonical_club( $value );
+		$known  = false;
+		$groups = OWLM_Data::clubs_by_district();
+		foreach ( $groups as $clubs ) {
+			if ( in_array( $value, $clubs, true ) ) {
+				$known = true;
+			}
+		}
+		$other = '' !== $value && ! $known;
+
+		ob_start();
+		echo '<div class="owlm-club" data-owlm-club>';
+		printf( '<label>Förening<select name="club_pick" required data-owlm-club-pick%s>', $disabled ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fast sträng.
+		echo '<option value="">Välj förening</option>';
+		foreach ( $groups as $district => $clubs ) {
+			printf( '<optgroup label="%s">', esc_attr( $district ) );
+			foreach ( $clubs as $club ) {
+				printf( '<option value="%1$s"%2$s>%1$s</option>', esc_attr( $club ), selected( $value, $club, false ) );
+			}
+			echo '</optgroup>';
+		}
+		printf( '<option value="__annan"%s>Annan förening, skriv namnet</option>', $other ? ' selected' : '' );
+		echo '</select></label>';
+		printf(
+			'<label data-owlm-club-other%s>Föreningens namn<input type="text" name="club_other" value="%s" autocomplete="organization"%s%s></label>',
+			$other ? '' : ' hidden',
+			esc_attr( $other ? $value : '' ),
+			$other ? ' required' : '',
+			$disabled // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		);
+		echo '</div>';
+		return ob_get_clean();
+	}
+
+	/**
+	 * Föreningen från ett formulär med club_field(). Tom sträng om inget valts.
+	 */
+	public static function posted_club( array $raw ) {
+		$pick = sanitize_text_field( $raw['club_pick'] ?? '' );
+		if ( '__annan' === $pick ) {
+			$pick = sanitize_text_field( $raw['club_other'] ?? '' );
+		} elseif ( '' === $pick ) {
+			$pick = sanitize_text_field( $raw['club'] ?? '' ); // Äldre formulär.
+		}
+		return OWLM_Data::canonical_club( $pick );
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -193,7 +244,7 @@ class OWLM_Account {
 			// Roboten får samma svar som en människa med fel, inget mer.
 			self::fail( $redirect, 'failed', 'register' );
 		}
-		$club     = sanitize_text_field( wp_unslash( $_POST['club'] ?? '' ) );
+		$club     = self::posted_club( wp_unslash( $_POST ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- saneras i posted_club().
 		$name     = sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) );
 		$email    = sanitize_email( wp_unslash( $_POST['email'] ?? '' ) );
 		$phone    = sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) );

@@ -177,6 +177,47 @@ class OWLM_Data {
 		return $map[ $key ] ?? '';
 	}
 
+	/**
+	 * Föreningarna i inställningen, grupperade per distrikt och sorterade.
+	 *
+	 * @return array<string, string[]> distrikt => föreningar
+	 */
+	public static function clubs_by_district() {
+		$out = array();
+		foreach ( self::lines( get_option( 'owlm_club_districts', self::default_club_districts() ) ) as $line ) {
+			$parts = array_map( 'trim', explode( '=', $line, 2 ) );
+			if ( '' === $parts[0] ) {
+				continue;
+			}
+			$district           = ( $parts[1] ?? '' ) !== '' ? $parts[1] : 'Övriga';
+			$out[ $district ][] = $parts[0];
+		}
+		foreach ( $out as &$clubs ) {
+			$clubs = array_values( array_unique( $clubs ) );
+			sort( $clubs, SORT_NATURAL | SORT_FLAG_CASE );
+		}
+		unset( $clubs );
+		return $out;
+	}
+
+	/**
+	 * Föreningens namn som det står i listan, om det finns där. Annars som det skrevs.
+	 */
+	public static function canonical_club( $club ) {
+		$key = self::fold( $club );
+		if ( '' === $key ) {
+			return '';
+		}
+		foreach ( self::clubs_by_district() as $clubs ) {
+			foreach ( $clubs as $name ) {
+				if ( self::fold( $name ) === $key ) {
+					return $name;
+				}
+			}
+		}
+		return trim( preg_replace( '/\s+/', ' ', (string) $club ) );
+	}
+
 	public static function fold( $text ) {
 		return mb_strtolower( trim( preg_replace( '/\s+/', ' ', (string) $text ) ) );
 	}

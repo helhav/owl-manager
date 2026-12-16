@@ -366,7 +366,7 @@ class OWLM_Frontend {
 				<fieldset class="owlm-section">
 					<legend>Förening</legend>
 					<div class="owlm-grid">
-						<label>Förening<input type="text" name="club" value="<?php echo esc_attr( $club ); ?>" required autocomplete="organization"<?php echo $disabled; ?>></label>
+						<?php echo OWLM_Account::club_field( $club, $disabled ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 						<label>Kontaktperson<input type="text" name="contact_name" value="<?php echo esc_attr( $contact ); ?>" required autocomplete="name"<?php echo $disabled; ?>></label>
 						<label>Telefon<input type="tel" name="contact_phone" value="<?php echo esc_attr( $phone ); ?>" autocomplete="tel"<?php echo $disabled; ?>></label>
 					</div>
@@ -588,7 +588,7 @@ class OWLM_Frontend {
 			<?php wp_nonce_field( 'owlm_profile', 'owlm_nonce' ); ?>
 			<input type="hidden" name="owlm_action" value="profile">
 			<div class="owlm-grid">
-				<label>Förening<input type="text" name="club" value="<?php echo esc_attr( $club ); ?>" autocomplete="organization"></label>
+				<?php echo OWLM_Account::club_field( $club ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 				<label>Telefon<input type="tel" name="phone" value="<?php echo esc_attr( (string) get_user_meta( $user_id, 'owlm_phone', true ) ); ?>" autocomplete="tel"></label>
 			</div>
 			<div class="owlm-logo">
@@ -625,7 +625,13 @@ class OWLM_Frontend {
 	private static function save_profile() {
 		check_admin_referer( 'owlm_profile', 'owlm_nonce' );
 		$user_id = get_current_user_id();
-		update_user_meta( $user_id, 'owlm_club', sanitize_text_field( wp_unslash( $_POST['club'] ?? '' ) ) );
+		$club    = OWLM_Account::posted_club( wp_unslash( $_POST ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- saneras i posted_club().
+		if ( '' === $club ) {
+			self::set_flash( array( 'error' => array( 'Välj vilken förening du tillhör.' ) ) );
+			wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url() );
+			exit;
+		}
+		update_user_meta( $user_id, 'owlm_club', $club );
 		update_user_meta( $user_id, 'owlm_phone', sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) ) );
 
 		$messages = array( 'ok' => array( 'Profilen är sparad.' ) );
@@ -677,7 +683,7 @@ class OWLM_Frontend {
 		$raw     = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- saneras fält för fält nedan.
 		$types   = array_intersect( (array) ( $raw['team_types'] ?? array() ), array_keys( OWLM_Data::team_types() ) );
 		$entry_data = array(
-			'club'          => sanitize_text_field( $raw['club'] ?? '' ),
+			'club'          => OWLM_Account::posted_club( $raw ),
 			'contact_name'  => sanitize_text_field( $raw['contact_name'] ?? '' ),
 			'contact_phone' => sanitize_text_field( $raw['contact_phone'] ?? '' ),
 			'team_types'    => array_values( $types ),
@@ -697,7 +703,7 @@ class OWLM_Frontend {
 
 		$errors = array();
 		if ( '' === $entry_data['club'] ) {
-			$errors[] = 'Fyll i föreningens namn.';
+			$errors[] = 'Välj vilken förening ni anmäler för.';
 		}
 		if ( '' === $entry_data['contact_name'] ) {
 			$errors[] = 'Fyll i kontaktperson.';
