@@ -301,7 +301,7 @@ class OWLM_Admin {
 				printf(
 					'<p>%s · %s · %s<br>%d lyftare, %d betalda platser%s%s</p>',
 					esc_html( $e->contact_name ),
-					esc_html( $user ? $user->user_email : '' ),
+					esc_html( ! empty( $e->contact_email ) ? $e->contact_email : ( $user ? $user->user_email : '' ) ),
 					esc_html( $e->contact_phone ),
 					count( $lifters ),
 					(int) $e->paid_slots,

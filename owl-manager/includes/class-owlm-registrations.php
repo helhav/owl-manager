@@ -79,6 +79,7 @@ class OWLM_Registrations {
 			'club'          => $data['club'],
 			'contact_name'  => $data['contact_name'],
 			'contact_phone' => $data['contact_phone'],
+			'contact_email' => $data['contact_email'] ?? '',
 			'team_types'    => implode( ',', $data['team_types'] ),
 			'note'          => $data['note'],
 			'updated_at'    => $now,

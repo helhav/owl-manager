@@ -356,7 +356,12 @@ class OWLM_Export {
 
 		$contacts = array( array( 'Förening', 'Kontaktperson', 'E-post', 'Telefon' ) );
 		foreach ( $entries as $e ) {
-			$contacts[] = array( $e->club, $e->contact_name, $e->email ?? '', $e->contact_phone );
+			$mail = ! empty( $e->contact_email ) ? $e->contact_email : ( $e->email ?? '' );
+			if ( '' === $mail && ! empty( $e->user_id ) && function_exists( 'get_userdata' ) ) {
+				$user = get_userdata( (int) $e->user_id );
+				$mail = $user ? $user->user_email : '';
+			}
+			$contacts[] = array( $e->club, $e->contact_name, $mail, $e->contact_phone );
 		}
 
 		return array(

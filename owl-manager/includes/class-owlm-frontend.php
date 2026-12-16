@@ -322,6 +322,7 @@ class OWLM_Frontend {
 		$club     = $entry ? $entry->club : (string) get_user_meta( $user_id, 'owlm_club', true );
 		$contact  = $entry ? $entry->contact_name : wp_get_current_user()->display_name;
 		$phone    = $entry ? $entry->contact_phone : (string) get_user_meta( $user_id, 'owlm_phone', true );
+		$email    = $entry && ! empty( $entry->contact_email ) ? $entry->contact_email : wp_get_current_user()->user_email;
 		$note     = $entry ? (string) $entry->note : '';
 		$teams    = $entry ? array_filter( explode( ',', (string) $entry->team_types ) ) : array();
 		$paid     = $entry ? (int) $entry->paid_slots : 0;
@@ -334,6 +335,7 @@ class OWLM_Frontend {
 			$club    = $p['club'];
 			$contact = $p['contact_name'];
 			$phone   = $p['contact_phone'];
+			$email   = $p['contact_email'] ?? $email;
 			$note    = $p['note'];
 			$teams   = $p['team_types'];
 			$lifters   = $p['lifters'];
@@ -377,6 +379,7 @@ class OWLM_Frontend {
 					<div class="owlm-grid">
 						<?php echo OWLM_Account::club_field( $club, $disabled ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 						<label>Kontaktperson<input type="text" name="contact_name" value="<?php echo esc_attr( $contact ); ?>" required autocomplete="name"<?php echo $disabled; ?>></label>
+						<label>E-post till kontaktpersonen<input type="email" name="contact_email" value="<?php echo esc_attr( $email ); ?>" required autocomplete="email" autocapitalize="off" spellcheck="false"<?php echo $disabled; ?>></label>
 						<label>Telefon<input type="tel" name="contact_phone" value="<?php echo esc_attr( $phone ); ?>" autocomplete="tel"<?php echo $disabled; ?>></label>
 					</div>
 				</fieldset>
@@ -752,6 +755,7 @@ class OWLM_Frontend {
 			'club'          => OWLM_Account::posted_club( $raw ),
 			'contact_name'  => sanitize_text_field( $raw['contact_name'] ?? '' ),
 			'contact_phone' => sanitize_text_field( $raw['contact_phone'] ?? '' ),
+			'contact_email' => sanitize_email( $raw['contact_email'] ?? '' ),
 			'team_types'    => array_values( $types ),
 			'note'          => sanitize_textarea_field( $raw['note'] ?? '' ),
 		);
@@ -773,6 +777,9 @@ class OWLM_Frontend {
 		}
 		if ( '' === $entry_data['contact_name'] ) {
 			$errors[] = 'Fyll i kontaktperson.';
+		}
+		if ( ! is_email( $entry_data['contact_email'] ) ) {
+			$errors[] = 'Fyll i en giltig e-postadress till kontaktpersonen.';
 		}
 		foreach ( $row_errors as $n => $errs ) {
 			foreach ( $errs as $err ) {
@@ -840,7 +847,8 @@ class OWLM_Frontend {
 
 		$saved = 'Anmälan är sparad.';
 		if ( OWLM_Account::confirmation_enabled() ) {
-			$saved .= ' En bekräftelse med länk hit har skickats till ' . wp_get_current_user()->user_email . '.';
+			$to = array_unique( array_filter( array( strtolower( wp_get_current_user()->user_email ), strtolower( $entry_data['contact_email'] ) ) ) );
+			$saved .= ' En bekräftelse med länk hit har skickats till ' . implode( ' och ', $to ) . '.';
 		}
 		self::set_flash( array( 'ok' => array( $saved ) ) );
 		wp_safe_redirect( $redirect );

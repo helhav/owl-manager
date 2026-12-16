@@ -386,7 +386,11 @@ class OWLM_Account {
 			return;
 		}
 		$message = self::confirmation_text( $entry, $c, $lifters, OWLM_Frontend::form_url( $c['id'] ), wp_lostpassword_url() );
-		wp_mail( $user->user_email, 'Anmälan sparad: ' . $c['title'], $message );
+		$to      = array( $user->user_email );
+		if ( ! empty( $entry->contact_email ) && is_email( $entry->contact_email ) && strtolower( $entry->contact_email ) !== strtolower( $user->user_email ) ) {
+			$to[] = $entry->contact_email;
+		}
+		wp_mail( $to, 'Anmälan sparad: ' . $c['title'], $message );
 	}
 
 	/**
