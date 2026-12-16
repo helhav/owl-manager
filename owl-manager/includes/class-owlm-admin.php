@@ -29,6 +29,13 @@ class OWLM_Admin {
 		register_setting( 'owlm_settings', 'owlm_page_id', array( 'sanitize_callback' => 'absint' ) );
 		register_setting( 'owlm_settings', 'owlm_kinds', $text );
 		register_setting( 'owlm_settings', 'owlm_whatsapp', array( 'sanitize_callback' => 'esc_url_raw' ) );
+		$flag = array(
+			'sanitize_callback' => static function ( $v ) {
+				return empty( $v ) ? '0' : '1';
+			},
+		);
+		register_setting( 'owlm_settings', 'owlm_allow_registration', $flag );
+		register_setting( 'owlm_settings', 'owlm_confirm_email', $flag );
 		register_setting( 'owlm_settings', 'owlm_team_types', $text );
 		register_setting( 'owlm_settings', 'owlm_club_districts', $text );
 		register_setting(
@@ -83,6 +90,14 @@ class OWLM_Admin {
 						<th><label for="owlm_whatsapp">Länk till WhatsApp-grupp</label></th>
 						<td><input type="url" class="regular-text" id="owlm_whatsapp" name="owlm_whatsapp" value="<?php echo esc_attr( get_option( 'owlm_whatsapp', '' ) ); ?>" placeholder="https://chat.whatsapp.com/...">
 						<p class="description">Visas för föreningarna med en rekommendation att gå med. Kan ändras per tävling.</p></td>
+					</tr>
+					<tr>
+						<th>Föreningskonton</th>
+						<td>
+							<label><input type="checkbox" name="owlm_allow_registration" value="1" <?php checked( get_option( 'owlm_allow_registration', '1' ), '1' ); ?>> Föreningar kan skapa konto direkt på anmälningssidan</label><br>
+							<label><input type="checkbox" name="owlm_confirm_email" value="1" <?php checked( get_option( 'owlm_confirm_email', '1' ), '1' ); ?>> Skicka bekräftelse med länk till anmälan varje gång en förening sparar</label>
+							<p class="description">Den som har anmält loggar in på anmälningssidan och kan ändra tills du stänger tävlingen för ändringar.</p>
+						</td>
 					</tr>
 					<tr>
 						<th><label for="owlm_kinds">Typer av tävling</label></th>

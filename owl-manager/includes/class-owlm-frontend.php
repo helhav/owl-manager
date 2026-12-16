@@ -15,6 +15,7 @@ class OWLM_Frontend {
 
 	const ENDPOINT   = 'anmalningar';
 	const QUERY_ARG  = 'owlm_tavling';
+	const MY_ARG     = 'owlm_mina';
 	const FLASH_TTL  = 600;
 
 	public static function init() {
@@ -87,10 +88,14 @@ class OWLM_Frontend {
 				return self::render_form( $c );
 			}
 		}
+		if ( isset( $_GET[ self::MY_ARG ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return self::shortcode_my_entries();
+		}
 		self::enqueue();
 		$list = OWLM_Competitions::visible();
 		ob_start();
 		echo '<div class="owlm">';
+		OWLM_Account::render_bar();
 		if ( ! $list ) {
 			echo '<p class="owlm-empty">Just nu finns inga tävlingar öppna för anmälan.</p>';
 		} else {
@@ -106,7 +111,7 @@ class OWLM_Frontend {
 
 	public static function shortcode_my_entries() {
 		if ( ! is_user_logged_in() ) {
-			return self::login_prompt();
+			return self::login_prompt( self::my_url(), 'Logga in för att se och ändra föreningens anmälningar.' );
 		}
 		ob_start();
 		self::account_page();
@@ -133,6 +138,7 @@ class OWLM_Frontend {
 		$entries = OWLM_Registrations::entries_for_user( $user_id );
 		echo '<div class="owlm">';
 		self::render_flash();
+		printf( '<p class="owlm-bar"><a href="%s">← Alla tävlingar</a> · <a href="%s">Logga ut</a></p>', esc_url( self::list_url() ), esc_url( wp_logout_url( self::list_url() ) ) );
 		echo '<h2>Mina anmälningar</h2>';
 		self::render_whatsapp( (string) get_option( 'owlm_whatsapp', '' ) );
 		if ( ! $entries ) {
@@ -295,7 +301,7 @@ class OWLM_Frontend {
 
 	private static function render_form( array $c ) {
 		if ( ! is_user_logged_in() ) {
-			return self::login_prompt( self::form_url( $c['id'] ) );
+			return self::login_prompt( self::form_url( $c['id'] ), sprintf( 'Logga in eller skapa ett konto för att anmäla till %s. Har föreningen redan anmält loggar du in med samma konto för att ändra.', $c['title'] ) );
 		}
 		self::enqueue( $c );
 
@@ -760,7 +766,11 @@ class OWLM_Frontend {
 			}
 		}
 
-		self::set_flash( array( 'ok' => array( 'Anmälan är sparad.' ) ) );
+		$saved = 'Anmälan är sparad.';
+		if ( OWLM_Account::confirmation_enabled() ) {
+			$saved .= ' En bekräftelse med länk hit har skickats till ' . wp_get_current_user()->user_email . '.';
+		}
+		self::set_flash( array( 'ok' => array( $saved ) ) );
 		wp_safe_redirect( $redirect );
 		exit;
 	}
@@ -778,14 +788,19 @@ class OWLM_Frontend {
 		return add_query_arg( self::QUERY_ARG, (int) $competition_id, self::list_url() );
 	}
 
-	private static function login_prompt( $redirect = '' ) {
+	/** Mina anmälningar direkt på anmälningssidan, oberoende av WooCommerce. */
+	public static function my_url() {
+		return add_query_arg( self::MY_ARG, 1, self::list_url() );
+	}
+
+	private static function login_prompt( $redirect = '', $intro = '' ) {
 		self::enqueue();
 		$redirect = $redirect ? $redirect : self::list_url();
-		$account  = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : wp_registration_url();
+		$intro    = $intro ? $intro : 'Logga in för att anmäla lyftare och se din anmälan.';
 		return sprintf(
-			'<div class="owlm"><p class="owlm-notice">Logga in för att anmäla lyftare och se din anmälan.</p><p><a class="owlm-btn owlm-btn--primary" href="%s">Logga in</a> <a class="owlm-btn" href="%s">Skapa konto</a></p></div>',
-			esc_url( wp_login_url( $redirect ) ),
-			esc_url( $account )
+			'<div class="owlm"><p class="owlm-bar"><a href="%s">← Alla tävlingar</a></p>%s</div>',
+			esc_url( self::list_url() ),
+			OWLM_Account::render_forms( $redirect, $intro )
 		);
 	}
 

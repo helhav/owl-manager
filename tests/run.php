@@ -196,6 +196,22 @@ check( null === OWLM_Competitions::template( 'finns-inte' ), 'okänd typ sparas 
 OWLM_Competitions::delete_template( 'serieomgang' );
 check( null === OWLM_Competitions::template( 'serieomgang' ), 'mallen kan tas bort' );
 
+echo "Bekräftelsemejl\n";
+$mail = OWLM_Account::confirmation_text(
+	(object) array( 'club' => 'Spårvägens TLK' ),
+	array( 'title' => 'Allsvenska serien omgång 1', 'date' => '2027-02-06', 'site' => 'CrossFit Kinetics' ),
+	array(
+		array( 'first_name' => 'Anna', 'last_name' => 'Berg', 'weight_class' => '63', 'snatch_decl' => 60, 'cj_decl' => 75 ),
+		array( 'first_name' => 'Bo', 'last_name' => 'Ek', 'weight_class' => '', 'snatch_decl' => '', 'cj_decl' => '' ),
+	),
+	'https://exempel.se/anmalan/?owlm_tavling=748',
+	'https://exempel.se/wp-login.php?action=lostpassword'
+);
+check( str_contains( $mail, 'Spårvägens TLK till Allsvenska serien omgång 1' ), 'förening och tävling i mejlet' );
+check( str_contains( $mail, 'Anmälda lyftare (2)' ) && str_contains( $mail, '- Anna Berg, 63 kg, ryck 60 / stöt 75' ) && str_contains( $mail, '- Bo Ek' ), 'lyftarna listas' );
+check( str_contains( $mail, '?owlm_tavling=748' ) && str_contains( $mail, 'lostpassword' ), 'länk för att ändra och glömt lösenord' );
+check( isset( OWLM_Account::messages()['exists'] ), 'felkoder har text' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

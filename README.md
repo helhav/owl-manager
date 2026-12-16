@@ -49,6 +49,12 @@ Under Tävlingsanmälan → Körschema väljer man tävling och fyller i när f�
 
 OWLCMS-filen får då ett andra blad, Sessions, med grupper, tider och funktionärer i OWLCMS egna kolumner, och lyftarna får sin grupp i kolumnen Session. Provläst i OWLCMS 68.0.5: grupper, tider, domare och gruppindelning kommer in. Körschemat kan också laddas ner som Excel med flikarna Körschema, Domare, Klovare, Lyftare och Kontakter.
 
+## Föreningskonton
+
+Föreningen loggar in eller skapar konto direkt på anmälningssidan, utan att gå via wp-login eller WooCommerce. Inloggad ser man en rad överst med Mina anmälningar och Logga ut. Mina anmälningar finns på anmälningssidan med `?owlm_mina=1`.
+
+Varje gång en anmälan sparas får föreningen ett mejl med lyftarna och en länk tillbaka till anmälan. Båda delarna går att slå av under Owl Manager → Inställningar. Inloggning har en spärr per IP och kontoskapandet en dold fälla för robotar.
+
 ## Test
 
 ```

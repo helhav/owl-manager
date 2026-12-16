@@ -113,3 +113,20 @@
 .owlm-schedule-box summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .owlm-schedule-list { margin: .3rem 0 .6rem 1.1rem; padding: 0; font-size: .95rem; }
 .owlm-schedule-list li { margin-bottom: .25rem; }
+
+/* Inloggning och konto på anmälningssidan */
+.owlm-bar { margin: 0 0 1rem; font-size: .95rem; color: var(--owlm-muted); }
+.owlm-bar a { font-weight: 600; }
+.owlm-auth { max-width: 560px; border: 1px solid var(--owlm-border); border-radius: var(--owlm-radius); padding: 1rem 1.1rem 1.1rem; }
+.owlm-auth .owlm-notice { margin-top: 0; padding: 0; background: none; border: 0; }
+.owlm-tabs { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--owlm-border); }
+.owlm-tab { flex: 1; min-height: 44px; padding: .5rem .75rem; font: inherit; font-weight: 600; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--owlm-muted); cursor: pointer; }
+.owlm-tab[aria-selected="true"] { color: inherit; border-bottom-color: var(--owlm-accent); }
+.owlm-auth-form input[type=password] { width: 100%; min-height: 44px; padding: .5rem .65rem; font: inherit; font-weight: 400; font-size: 16px; border: 1px solid var(--owlm-border); border-radius: 8px; background: #fff; color: inherit; }
+.owlm-auth-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: .5rem 0 0; }
+.owlm-auth-actions .owlm-btn { flex: 1 1 auto; }
+.owlm-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+@media (min-width: 640px) {
+	.owlm-grid--2 { grid-template-columns: 1fr 1fr; }
+	.owlm-auth-actions .owlm-btn { flex: 0 0 auto; }
+}

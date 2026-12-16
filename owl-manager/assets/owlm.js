@@ -1,4 +1,31 @@
 /* Owl Manager – anmälningsformulär. Inga beroenden. */
+
+/* Flikarna Logga in / Skapa konto. */
+(function () {
+	'use strict';
+	var box = document.querySelector('[data-owlm-auth]');
+	if (!box) {
+		return;
+	}
+	box.addEventListener('click', function (e) {
+		var tab = e.target.closest('[data-owlm-tab]');
+		if (!tab) {
+			return;
+		}
+		var name = tab.getAttribute('data-owlm-tab');
+		box.querySelectorAll('[data-owlm-tab]').forEach(function (t) {
+			t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+		});
+		box.querySelectorAll('[data-owlm-panel]').forEach(function (p) {
+			p.hidden = p.getAttribute('data-owlm-panel') !== name;
+		});
+		var first = box.querySelector('[data-owlm-panel="' + name + '"] input:not([type=hidden])');
+		if (first) {
+			first.focus();
+		}
+	});
+})();
+
 (function () {
 	'use strict';
 
