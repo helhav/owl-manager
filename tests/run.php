@@ -160,6 +160,35 @@ check( max( $cnt ) - min( $cnt ) <= 2, 'passen sprids jämnt: ' . json_encode( $
 check( 4 === OWLM_Schedule::rank( 'K1-007' ) && 2 === OWLM_Schedule::rank( 'F-279' ) && 1 === OWLM_Schedule::rank( 'D-389' ) && 2 === OWLM_Schedule::rank( '279', 'Förbundsdomare' ), 'domarkategorier' );
 check( 'HAVLUND Helena F-279' === OWLM_Schedule::label( 'Helena', 'Havlund', 'F-279' ), 'namn som i körschemat' );
 
+echo "Domare: egen grupp, grupper intill och tid på dagen\n";
+$sx4 = array(
+	array( 'id' => 11, 'start_at' => '2027-02-06 09:00:00' ),
+	array( 'id' => 12, 'start_at' => '2027-02-06 10:30:00' ),
+	array( 'id' => 13, 'start_at' => '2027-02-06 12:30:00' ),
+	array( 'id' => 14, 'start_at' => '2027-02-06 14:00:00' ),
+);
+$b = OWLM_Schedule::blocked_sessions( array( 'lifts_in' => array( 12 ), 'slot' => 'day' ), $sx4, true, '12:00' );
+check( array( 11, 12, 13 ) === array_keys( $b ) && 'lyfter i gruppen' === $b[12], 'egen grupp och grupperna intill spärras' );
+$b = OWLM_Schedule::blocked_sessions( array( 'lifts_in' => array( 12 ), 'slot' => 'day' ), $sx4, false, '12:00' );
+check( array( 12 ) === array_keys( $b ), 'utan vila spärras bara egen grupp' );
+$b = OWLM_Schedule::blocked_sessions( array( 'lifts_in' => array(), 'slot' => 'am' ), $sx4, true, '12:00' );
+check( array( 13, 14 ) === array_keys( $b ) && 'kan bara på förmiddagen' === $b[13], 'förmiddag spärrar grupper från 12.00' );
+$b = OWLM_Schedule::blocked_sessions( array( 'lifts_in' => array(), 'slot' => 'pm' ), $sx4, true, '13:00' );
+check( array( 11, 12, 13 ) === array_keys( $b ), 'eftermiddag följer inställt klockslag' );
+check( 'day' === OWLM_Schedule::clean_slot( 'kväll' ) && 'pm' === OWLM_Schedule::clean_slot( 'pm' ), 'okänt tidsval blir hela dagen' );
+$pool4 = array(
+	array( 'label' => 'A K1-1', 'rank' => 4, 'lifts_in' => array(), 'blocked' => array( 13 => 'x', 14 => 'x' ) ),
+	array( 'label' => 'B F-2', 'rank' => 2, 'lifts_in' => array(), 'blocked' => array( 11 => 'x', 12 => 'x' ) ),
+	array( 'label' => 'C D-3', 'rank' => 1, 'lifts_in' => array(), 'blocked' => array() ),
+	array( 'label' => 'D D-4', 'rank' => 1, 'lifts_in' => array(), 'blocked' => array() ),
+);
+$ses4 = array_map( static fn( $x ) => array( 'id' => $x['id'], 'weighin_at' => '', 'officials' => array() ), $sx4 );
+$op4  = OWLM_Schedule::plan_officials( $ses4, $pool4, array( 'ref2', 'ref1', 'ref3' ) );
+check( in_array( 'A K1-1', $op4[11], true ) && ! in_array( 'A K1-1', $op4[13], true ) && ! in_array( 'A K1-1', $op4[14], true ), 'förmiddagsdomare bara på förmiddagen' );
+check( ! in_array( 'B F-2', $op4[11], true ) && in_array( 'B F-2', $op4[14], true ), 'eftermiddagsdomare bara på eftermiddagen' );
+$st = OWLM_Schedule::sanitize_settings( array( 'midday' => '25:99' ) );
+check( '12:00' === $st['midday'] && 0 === $st['rest_adjacent'], 'ogiltigt klockslag blir 12:00, vila av när rutan inte är ikryssad' );
+
 echo "Gruppblad till OWLCMS\n";
 $sx = array(
 	(object) array( 'id' => 5, 'name' => 'F1', 'platform' => 'A', 'description' => '', 'weighin_at' => '2027-02-06 07:45:00', 'start_at' => '2027-02-06 09:00:00', 'officials' => array( 'ref2' => 'HAGMAN Elisabeth K1-007', 'weighin1' => 'HAVLUND Helena F-279', 'marshal' => 'BERG Johan D-403' ), 'loaders' => array( 'A' => 2 ) ),

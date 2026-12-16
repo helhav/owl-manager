@@ -304,6 +304,75 @@
 		}
 	}
 
+	/* Fråga om en lyftare som finns i domarregistret ska döma */
+	function showSlot(row, show) {
+		var slot = row.querySelector('[data-owlm-slot]');
+		if (slot) {
+			slot.hidden = !show;
+		}
+	}
+	function judgeCheck(row, clubHint) {
+		var box = row.querySelector('[data-owlm-judgeq]');
+		var nr = row.querySelector('[data-owlm-judge]');
+		if (!box || !nr || !cfg.judgeUrl || nr.value.trim() || row.getAttribute('data-owlm-judgeq-done')) {
+			return;
+		}
+		var first = row.querySelector('[data-owlm-first]').value.trim();
+		var last = row.querySelector('[data-owlm-last]').value.trim();
+		if (!first || !last) {
+			return;
+		}
+		var club = fold(clubHint || ownClub());
+		var url = cfg.judgeUrl + (cfg.judgeUrl.indexOf('?') === -1 ? '?' : '&') + 'q=' + encodeURIComponent(first + ' ' + last) + '&club=';
+		fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } })
+			.then(function (r) { return r.ok ? r.json() : null; })
+			.then(function (data) {
+				if (!data || nr.value.trim()) {
+					return;
+				}
+				var match = (data.hits || []).filter(function (h) {
+					return fold(h.first_name) === fold(first) && fold(h.last_name) === fold(last) &&
+						(!club || !h.club || fold(h.club) === club);
+				})[0];
+				if (!match) {
+					box.hidden = true;
+					return;
+				}
+				var who = first + ' ' + last;
+				var level = (match.level || 'domare').toLowerCase();
+				box.innerHTML = '';
+				var p = document.createElement('p');
+				p.textContent = who + ' är ' + level + ' (' + match.judge_nr + '). Ska ' + first + ' döma på tävlingen?';
+				var yes = document.createElement('button');
+				yes.type = 'button';
+				yes.className = 'owlm-btn owlm-btn--primary';
+				yes.textContent = 'Ja, ' + first + ' dömer';
+				yes.addEventListener('click', function () {
+					nr.value = match.judge_nr;
+					row.setAttribute('data-owlm-judgeq-done', '1');
+					box.hidden = true;
+					showSlot(row, true);
+					var r = row.querySelector('[data-owlm-slot] input:checked') || row.querySelector('[data-owlm-slot] input');
+					if (r) {
+						r.focus();
+					}
+				});
+				var no = document.createElement('button');
+				no.type = 'button';
+				no.className = 'owlm-btn';
+				no.textContent = 'Nej';
+				no.addEventListener('click', function () {
+					row.setAttribute('data-owlm-judgeq-done', '1');
+					box.hidden = true;
+				});
+				box.appendChild(p);
+				box.appendChild(yes);
+				box.appendChild(no);
+				box.hidden = false;
+			})
+			.catch(function () {});
+	}
+
 	function pickHit(row, h) {
 		var set = function (sel, val) {
 			var el = row.querySelector(sel);
@@ -331,6 +400,7 @@
 		setName(row);
 		row.querySelector('[data-owlm-search]').remove();
 		lookup(row, lic);
+		judgeCheck(row, h.club);
 		var sn = row.querySelector('[data-owlm-sn]');
 		if (sn) {
 			sn.focus();
@@ -370,12 +440,16 @@
 			lookup(row, e.target);
 		} else if (e.target.matches('[data-owlm-first],[data-owlm-last]')) {
 			setName(row);
+		} else if (e.target.matches('[data-owlm-judge]')) {
+			showSlot(row, e.target.value.trim() !== '');
 		}
 	});
 
 	form.addEventListener('change', function (e) {
 		if (e.target.matches('[data-owlm-gender]')) {
 			setClasses(e.target.closest('[data-owlm-lifter]'));
+		} else if (e.target.matches('[data-owlm-first],[data-owlm-last]')) {
+			judgeCheck(e.target.closest('[data-owlm-lifter]'));
 		} else if (e.target.matches('[data-owlm-search-club]')) {
 			search(e.target.closest('li'));
 		}

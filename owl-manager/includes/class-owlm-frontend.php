@@ -22,6 +22,9 @@ class OWLM_Frontend {
 	private static $preview = false;
 	const FLASH_TTL  = 600;
 
+	/** Klockslag som skiljer förmiddag från eftermiddag för tävlingen som visas. */
+	private static $midday = '12:00';
+
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'add_endpoint' ) );
 		add_shortcode( 'owl_tavlingar', array( __CLASS__, 'shortcode_competitions' ) );
@@ -316,6 +319,7 @@ class OWLM_Frontend {
 
 		$user_id = get_current_user_id();
 		$entry   = OWLM_Registrations::get_entry( $c['id'], $user_id );
+		self::$midday = OWLM_Schedule::settings( $c['id'] )['midday'];
 		$open    = OWLM_Competitions::is_open( $c );
 		$flash   = self::take_flash();
 
@@ -544,6 +548,8 @@ class OWLM_Frontend {
 				<label>Coach<input type="text" name="<?php echo esc_attr( $name( 'coach' ) ); ?>" value="<?php echo esc_attr( $v( 'coach' ) ); ?>" list="owlm-coaches" autocomplete="off"<?php echo $dis; ?>></label>
 				<label>Domarnummer om lyftaren också dömer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off" data-owlm-judge<?php echo $dis; ?>></label>
 			</div>
+			<div class="owlm-judgeq" data-owlm-judgeq hidden></div>
+			<?php self::render_slot( $name( 'judge_slot' ), $v( 'judge_slot' ), $dis, '' === $v( 'judge_nr' ), 'Kan döma' ); ?>
 			<details class="owlm-pb"<?php echo ( $v( 'instagram' ) || $v( 'song' ) ) ? ' open' : ''; ?>>
 				<summary>Presentation (frivilligt)</summary>
 				<div class="owlm-grid">
@@ -632,9 +638,25 @@ class OWLM_Frontend {
 				<label>Efternamn<input type="text" name="<?php echo esc_attr( $name( 'last_name' ) ); ?>" value="<?php echo esc_attr( $v( 'last_name' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
 				<label>E-post<input type="email" name="<?php echo esc_attr( $name( 'email' ) ); ?>" value="<?php echo esc_attr( $v( 'email' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
 				<label>Telefon<input type="tel" name="<?php echo esc_attr( $name( 'phone' ) ); ?>" value="<?php echo esc_attr( $v( 'phone' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
-				<label>Kan döma (dag/tid)<input type="text" name="<?php echo esc_attr( $name( 'availability' ) ); ?>" value="<?php echo esc_attr( $v( 'availability' ) ); ?>" placeholder="T.ex. hela lördagen"<?php echo $dis; ?>></label>
 			</div>
+			<?php self::render_slot( $name( 'slot' ), $v( 'slot' ), $dis, false, 'Kan döma' ); ?>
+			<label class="owlm-wide">Kommentar om tiden<input type="text" name="<?php echo esc_attr( $name( 'availability' ) ); ?>" value="<?php echo esc_attr( $v( 'availability' ) ); ?>" placeholder="T.ex. måste gå 15.00"<?php echo $dis; ?>></label>
 		</li>
+		<?php
+	}
+
+	/**
+	 * Val av när en domare kan döma: hela dagen, bara förmiddag eller bara eftermiddag.
+	 */
+	private static function render_slot( $field, $value, $dis, $hidden, $legend ) {
+		$value = OWLM_Schedule::clean_slot( $value );
+		?>
+		<fieldset class="owlm-slot" data-owlm-slot<?php echo $hidden ? ' hidden' : ''; ?>>
+			<legend><?php echo esc_html( $legend ); ?> <small>(förmiddag = grupper som startar före <?php echo esc_html( str_replace( ':', '.', self::$midday ) ); ?>)</small></legend>
+			<?php foreach ( OWLM_Schedule::slots() as $key => $label ) : ?>
+				<label><input type="radio" name="<?php echo esc_attr( $field ); ?>" value="<?php echo esc_attr( $key ); ?>" <?php checked( $value, $key ); ?><?php echo $dis; ?>> <?php echo esc_html( $label ); ?></label>
+			<?php endforeach; ?>
+		</fieldset>
 		<?php
 	}
 

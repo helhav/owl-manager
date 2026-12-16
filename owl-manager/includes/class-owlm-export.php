@@ -186,14 +186,15 @@ class OWLM_Export {
 
 	public static function download_officials() {
 		$c    = self::guard();
-		$rows = array( array( 'Förening', 'Förnamn', 'Efternamn', 'Domarnr', 'Kategori', 'I domarregistret', 'Lyfter också', 'E-post', 'Telefon', 'Kan döma' ) );
+		$rows = array( array( 'Förening', 'Förnamn', 'Efternamn', 'Domarnr', 'Kategori', 'I domarregistret', 'Lyfter också', 'E-post', 'Telefon', 'Kan döma', 'Kommentar' ) );
+		$slots = OWLM_Schedule::slots();
 		foreach ( OWLM_Registrations::officials_for_competition( $c['id'] ) as $o ) {
-			$rows[] = array( $o->club, $o->first_name, $o->last_name, $o->judge_nr, $o->level, $o->verified ? 'Ja' : 'Nej', 'Nej', $o->email, $o->phone, $o->availability );
+			$rows[] = array( $o->club, $o->first_name, $o->last_name, $o->judge_nr, $o->level, $o->verified ? 'Ja' : 'Nej', 'Nej', $o->email, $o->phone, $slots[ OWLM_Schedule::clean_slot( $o->slot ?? 'day' ) ], $o->availability );
 		}
 		foreach ( OWLM_Registrations::lifters_for_competition( $c['id'] ) as $l ) {
 			if ( $l->judge_nr ) {
 				$j      = OWLM_Judges::find( $l->judge_nr );
-				$rows[] = array( $l->club, $l->first_name, $l->last_name, $l->judge_nr, $j ? $j->level : '', $j ? 'Ja' : 'Nej', 'Ja', '', '', '' );
+				$rows[] = array( $l->club, $l->first_name, $l->last_name, $l->judge_nr, $j ? $j->level : '', $j ? 'Ja' : 'Nej', 'Ja', '', '', $slots[ OWLM_Schedule::clean_slot( $l->judge_slot ?? 'day' ) ], '' );
 			}
 		}
 		$tmp = wp_tempnam( 'owlm' );

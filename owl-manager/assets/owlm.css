@@ -148,3 +148,15 @@
 .owlm-nohit p { margin: 0 0 .6rem; }
 .owlm-nohit[hidden] { display: none; }
 .owlm [hidden] { display: none !important; }
+
+/* Lyftare som också är domare */
+.owlm-judgeq { background: #e8f1fc; border: 1px solid #6b9bd8; border-radius: 8px; padding: .75rem; margin-top: .75rem; }
+.owlm-judgeq p { margin: 0 0 .6rem; }
+.owlm-judgeq .owlm-btn { display: inline-block; width: auto; margin: .25rem .5rem 0 0; }
+.owlm-slot { border: 0; padding: 0; margin: .75rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+.owlm-slot legend { font-weight: 600; margin-bottom: .3rem; padding: 0; width: 100%; }
+.owlm-slot legend small { font-weight: 400; opacity: .75; }
+.owlm .owlm-slot label { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; font-weight: 400; margin: 0; }
+.owlm .owlm-slot input { width: auto; margin: 0; }
+.owlm-wide { display: block; margin-top: .75rem; }
+.owlm-wide input { width: 100%; }

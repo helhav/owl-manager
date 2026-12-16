@@ -185,6 +185,8 @@ class OWLM_Schedule_Admin {
 						<label><input type="number" min="0" max="240" class="small-text" name="settings[pause]" value="<?php echo (int) $s['pause']; ?>"> minuter paus mellan grupper</label><br>
 						<label>Invägningen börjar <input type="number" min="0" max="480" class="small-text" name="settings[weighin_before]" value="<?php echo (int) $s['weighin_before']; ?>"> minuter före start</label>
 						<p class="description">10 lyftare × 9 minuter + 10 minuter paus ger nästa start 1 tim 40 min senare.</p>
+						<label>Förmiddag är grupper som startar före <input type="time" name="settings[midday]" value="<?php echo esc_attr( $s['midday'] ); ?>"></label><br>
+						<label><input type="checkbox" name="settings[rest_adjacent]" value="1" <?php checked( $s['rest_adjacent'], 1 ); ?>> Domare som lyfter dömer inte heller gruppen före eller efter sin egen</label>
 					</td>
 				</tr>
 				<tr>
@@ -374,7 +376,7 @@ class OWLM_Schedule_Admin {
 			printf( '<tr><th scope="row">%s<br><small>%s</small></th>', esc_html( $x->name ), esc_html( OWLM_Schedule::time_of( $x->start_at ) ) );
 			foreach ( $visible as $role ) {
 				$name     = (string) ( $x->officials[ $role ] ?? '' );
-				$conflict = '' !== $name && isset( $pool[ $name ] ) && in_array( (int) $x->id, $pool[ $name ]['lifts_in'], true );
+				$conflict = '' !== $name && isset( $pool[ $name ] ) && isset( $pool[ $name ]['blocked'][ (int) $x->id ] );
 				printf(
 					'<td><input type="text" list="owlm-pool" class="%s" name="sessions[%d][officials][%s]" value="%s" aria-label="%s"></td>',
 					$conflict ? 'owlm-conflict' : '',
@@ -402,13 +404,25 @@ class OWLM_Schedule_Admin {
 				$load[ $name ] = ( $load[ $name ] ?? 0 ) + 1;
 			}
 		}
-		echo '<h3>Tillgängliga domare</h3><table class="widefat striped"><thead><tr><th>Namn</th><th>Förening</th><th>Lyfter i</th><th>Pass</th></tr></thead><tbody>';
+		echo '<h3>Tillgängliga domare</h3><table class="widefat striped"><thead><tr><th>Namn</th><th>Förening</th><th>Kan döma</th><th>Lyfter i</th><th>Kan inte döma</th><th>Pass</th></tr></thead><tbody>';
 		foreach ( $pool as $label => $p ) {
 			$lifts = array();
 			foreach ( $p['lifts_in'] as $sid ) {
 				$lifts[] = $names[ $sid ] ?? '';
 			}
-			printf( '<tr><td>%s</td><td>%s</td><td>%s</td><td>%d</td></tr>', esc_html( $label ), esc_html( $p['club'] ), esc_html( implode( ', ', array_filter( $lifts ) ) ), (int) ( $load[ $label ] ?? 0 ) );
+			$blocked = array();
+			foreach ( array_keys( $p['blocked'] ?? array() ) as $sid ) {
+				$blocked[] = $names[ $sid ] ?? '';
+			}
+			printf(
+				'<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%d</td></tr>',
+				esc_html( $label ),
+				esc_html( $p['club'] ),
+				esc_html( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $p['slot'] ?? 'day' ) ] ),
+				esc_html( implode( ', ', array_filter( $lifts ) ) ),
+				esc_html( implode( ', ', array_filter( $blocked ) ) ),
+				(int) ( $load[ $label ] ?? 0 )
+			);
 		}
 		echo '</tbody></table>';
 	}

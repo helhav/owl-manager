@@ -69,6 +69,12 @@ Domare som föreningen anmäler har samma sökruta mot domarregistret. Där sök
 
 Sidan Anmälda har tre flikar per tävling. Föreningar visar kontaktuppgifter, lag och betalning. Lyftare och Domare listar alla med förening och har Ändra, Ta bort och Lägg till. Arrangören kan lägga in lyftare och domare åt en förening som inte har anmält sig själv. Lyftare kan hämta sina uppgifter från licenslistan, på licensnummer eller namn och födelsedatum, och knappen Kontrollera alla mot licenslistan sätter Licens OK på alla som finns där. En borttagen lyftare lämnar sin betalda plats kvar hos föreningen.
 
+## Lyftare som också dömer
+
+När en förening väljer en lyftare som finns i domarregistret, med samma namn och samma förening, kommer en blå ruta med frågan om personen ska döma. Svarar föreningen ja fylls domarnumret i. Både lyftare som dömer och anmälda domare väljer Hela dagen, Bara förmiddag eller Bara eftermiddag, och domare kan lägga till en kommentar om tiden.
+
+Körschemat följer valet. Förmiddag är grupper som startar före ett klockslag som ställs in per tävling, normalt 12.00. En domare som lyfter dömer aldrig sin egen grupp och normalt inte heller gruppen före eller efter. Det går att stänga av under körschemats inställningar.
+
 ## Genvägar och förhandsgranskning
 
 - **Förhandsgranska** finns på varje tävling: i en ruta till höger när du redigerar, under namnet i tävlingslistan och i WordPress egen förhandsgranskning. Sidan visar kortet och formuläret som föreningarna ser dem när tävlingen är öppen, även om den är dold eller ett utkast. Bara administratörer ser den, och det går inte att spara därifrån.

@@ -256,7 +256,7 @@ class OWLM_Entries_Admin {
 				$note[] = 'Utom tävlan';
 			}
 			if ( $l->judge_nr ) {
-				$note[] = 'Domare ' . $l->judge_nr;
+				$note[] = 'Domare ' . $l->judge_nr . ', ' . mb_strtolower( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $l->judge_slot ?? 'day' ) ] );
 			}
 			$delete = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_admin_lifter&do=delete&competition=' . $c['id'] . '&id=' . $l->id . '&entry=' . $filter ), 'owlm_admin_' . $c['id'] );
 			$fetch  = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_admin_lifter&do=license&competition=' . $c['id'] . '&id=' . $l->id . '&entry=' . $filter ), 'owlm_admin_' . $c['id'] );
@@ -352,7 +352,7 @@ class OWLM_Entries_Admin {
 				<tr><th>Startvikter</th><td>Ryck <input type="number" name="snatch_decl" value="<?php echo esc_attr( $v( 'snatch_decl' ) ); ?>" min="0" max="499" style="width:80px"> Stöt <input type="number" name="cj_decl" value="<?php echo esc_attr( $v( 'cj_decl' ) ); ?>" min="0" max="499" style="width:80px"></td></tr>
 				<tr><th>Tävlings-PB</th><td>Ryck <input type="number" name="pb_snatch" value="<?php echo esc_attr( $v( 'pb_snatch' ) ); ?>" min="0" max="499" style="width:80px"> Stöt <input type="number" name="pb_cj" value="<?php echo esc_attr( $v( 'pb_cj' ) ); ?>" min="0" max="499" style="width:80px"> Total <input type="number" name="pb_total" value="<?php echo esc_attr( $v( 'pb_total' ) ); ?>" min="0" max="999" style="width:80px"></td></tr>
 				<tr><th>Coach</th><td><input type="text" name="coach" value="<?php echo esc_attr( $v( 'coach' ) ); ?>" class="regular-text"></td></tr>
-				<tr><th>Domarnummer</th><td><input type="text" name="judge_nr" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>"> <span class="description">Om lyftaren också dömer.</span></td></tr>
+				<tr><th>Domarnummer</th><td><input type="text" name="judge_nr" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>"> <?php self::slot_select( 'judge_slot', $v( 'judge_slot' ) ); ?> <span class="description">Om lyftaren också dömer.</span></td></tr>
 				<tr><th>Övrigt</th><td><label><input type="checkbox" name="out_of_competition" value="1"<?php checked( $v( 'out_of_competition' ), '1' ); ?>> Utom tävlan</label><br>
 					Instagram <input type="text" name="instagram" value="<?php echo esc_attr( $v( 'instagram' ) ); ?>"> Låt <input type="text" name="song" value="<?php echo esc_attr( $v( 'song' ) ); ?>" class="regular-text"></td></tr>
 				<?php if ( ! $l ) : ?>
@@ -421,6 +421,7 @@ class OWLM_Entries_Admin {
 			'out_of_competition' => empty( $raw['out_of_competition'] ) ? 0 : 1,
 			'coach'              => sanitize_text_field( $raw['coach'] ?? '' ),
 			'judge_nr'           => OWLM_Judges::normalize( $raw['judge_nr'] ?? '' ),
+			'judge_slot'         => OWLM_Schedule::clean_slot( $raw['judge_slot'] ?? '' ),
 			'instagram'          => OWLM_Registrations::instagram( $raw['instagram'] ?? '' ),
 			'song'               => mb_substr( sanitize_text_field( $raw['song'] ?? '' ), 0, 255 ),
 		);
@@ -479,10 +480,19 @@ class OWLM_Entries_Admin {
 				esc_html( $o->level ),
 				$o->email ? '<a href="mailto:' . esc_attr( $o->email ) . '">' . esc_html( $o->email ) . '</a>' : '',
 				esc_html( $o->phone ),
-				esc_html( $o->availability )
+				esc_html( trim( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $o->slot ?? 'day' ) ] . ( $o->availability ? '. ' . $o->availability : '' ) ) )
 			);
 		}
 		echo '</tbody></table>';
+	}
+
+	private static function slot_select( $field, $value ) {
+		$value = OWLM_Schedule::clean_slot( $value );
+		printf( '<select name="%s">', esc_attr( $field ) );
+		foreach ( OWLM_Schedule::slots() as $key => $label ) {
+			printf( '<option value="%s"%s>%s</option>', esc_attr( $key ), selected( $value, $key, false ), esc_html( $label ) );
+		}
+		echo '</select>';
 	}
 
 	private static function official_form( array $c, array $entries, $o ) {
@@ -510,7 +520,7 @@ class OWLM_Entries_Admin {
 				<tr><th>Domarnummer</th><td><input type="text" name="judge_nr" id="owlm_j_nr" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>"> Nivå <input type="text" name="level" id="owlm_j_level" value="<?php echo esc_attr( $v( 'level' ) ); ?>"></td></tr>
 				<tr><th>Namn</th><td><input type="text" name="first_name" id="owlm_j_first" value="<?php echo esc_attr( $v( 'first_name' ) ); ?>" placeholder="Förnamn" required> <input type="text" name="last_name" id="owlm_j_last" value="<?php echo esc_attr( $v( 'last_name' ) ); ?>" placeholder="Efternamn" required></td></tr>
 				<tr><th>Kontakt</th><td><input type="email" name="email" value="<?php echo esc_attr( $v( 'email' ) ); ?>" placeholder="E-post" class="regular-text"> <input type="tel" name="phone" value="<?php echo esc_attr( $v( 'phone' ) ); ?>" placeholder="Telefon"></td></tr>
-				<tr><th>Kan döma</th><td><input type="text" name="availability" value="<?php echo esc_attr( $v( 'availability' ) ); ?>" class="regular-text" placeholder="T.ex. hela lördagen"></td></tr>
+				<tr><th>Kan döma</th><td><?php self::slot_select( 'slot', $v( 'slot' ) ); ?> <input type="text" name="availability" value="<?php echo esc_attr( $v( 'availability' ) ); ?>" class="regular-text" placeholder="Kommentar, t.ex. måste gå 15.00"></td></tr>
 			</table>
 			<p><button class="button button-primary">Spara</button></p>
 		</form>
@@ -578,6 +588,7 @@ class OWLM_Entries_Admin {
 			'level'        => sanitize_text_field( $raw['level'] ?? '' ),
 			'email'        => sanitize_email( $raw['email'] ?? '' ),
 			'phone'        => sanitize_text_field( $raw['phone'] ?? '' ),
+			'slot'         => OWLM_Schedule::clean_slot( $raw['slot'] ?? '' ),
 			'availability' => sanitize_text_field( $raw['availability'] ?? '' ),
 		);
 		if ( $found && '' === $data['level'] ) {

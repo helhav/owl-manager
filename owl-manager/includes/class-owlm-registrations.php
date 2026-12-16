@@ -230,6 +230,7 @@ class OWLM_Registrations {
 				'out_of_competition' => empty( $r['out_of_competition'] ) ? 0 : 1,
 				'coach'              => sanitize_text_field( $r['coach'] ?? '' ),
 				'judge_nr'           => $judge_nr,
+				'judge_slot'         => OWLM_Schedule::clean_slot( $r['judge_slot'] ?? '' ),
 				'instagram'          => self::instagram( $r['instagram'] ?? '' ),
 				'song'               => mb_substr( sanitize_text_field( $r['song'] ?? '' ), 0, 255 ),
 				'district'           => $found && ! empty( $found->district ) ? OWLM_Data::district_name( $found->district ) : '',
@@ -314,6 +315,7 @@ class OWLM_Registrations {
 				'level'        => $found ? $found->level : '',
 				'email'        => sanitize_email( $r['email'] ?? '' ),
 				'phone'        => sanitize_text_field( $r['phone'] ?? '' ),
+				'slot'         => OWLM_Schedule::clean_slot( $r['slot'] ?? '' ),
 				'availability' => sanitize_text_field( $r['availability'] ?? '' ),
 			);
 			if ( $errs ) {
@@ -383,8 +385,8 @@ class OWLM_Registrations {
 	/* Arrangörens ändringar, en rad i taget                               */
 	/* ------------------------------------------------------------------ */
 
-	const LIFTER_FIELDS   = array( 'license', 'license_status', 'first_name', 'last_name', 'birth_date', 'gender', 'club', 'district', 'weight_class', 'snatch_decl', 'cj_decl', 'pb_snatch', 'pb_cj', 'pb_total', 'out_of_competition', 'coach', 'judge_nr', 'instagram', 'song' );
-	const OFFICIAL_FIELDS = array( 'judge_nr', 'verified', 'first_name', 'last_name', 'level', 'email', 'phone', 'availability' );
+	const LIFTER_FIELDS   = array( 'license', 'license_status', 'first_name', 'last_name', 'birth_date', 'gender', 'club', 'district', 'weight_class', 'snatch_decl', 'cj_decl', 'pb_snatch', 'pb_cj', 'pb_total', 'out_of_competition', 'coach', 'judge_nr', 'judge_slot', 'instagram', 'song' );
+	const OFFICIAL_FIELDS = array( 'judge_nr', 'verified', 'first_name', 'last_name', 'level', 'email', 'phone', 'slot', 'availability' );
 
 	public static function get_lifter( $id ) {
 		global $wpdb;

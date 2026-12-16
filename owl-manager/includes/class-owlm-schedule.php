@@ -64,8 +64,62 @@ class OWLM_Schedule {
 			'loaders_per_group'  => 4,
 			'loaders_per_club'   => 2,
 			'roles'              => array( 'ref2', 'ref1', 'ref3', 'marshal', 'marshal2', 'announcer', 'tc1', 'weighin1', 'weighin2' ),
+			'midday'             => '12:00',
+			'rest_adjacent'      => 1,
 			'published'          => 0,
 		);
+	}
+
+	/** När en domare kan döma. Hela dagen är förvalt. */
+	public static function slots() {
+		return array(
+			'day' => 'Hela dagen',
+			'am'  => 'Bara förmiddag',
+			'pm'  => 'Bara eftermiddag',
+		);
+	}
+
+	public static function clean_slot( $slot ) {
+		return array_key_exists( (string) $slot, self::slots() ) ? (string) $slot : 'day';
+	}
+
+	/**
+	 * Grupper en person inte kan döma: sin egen grupp, grupperna närmast före och efter
+	 * (om rest_adjacent) och grupper utanför den tid personen angett.
+	 *
+	 * @param array  $p        Personen: lifts_in, slot.
+	 * @param array  $sessions Grupper i ordning: array( 'id', 'start_at' ).
+	 * @param bool   $adjacent Skydda grupperna runt den egna.
+	 * @param string $midday   Gräns mellan förmiddag och eftermiddag, HH:MM.
+	 * @return array<int,string> grupp-id => orsak.
+	 */
+	public static function blocked_sessions( array $p, array $sessions, $adjacent, $midday ) {
+		$out   = array();
+		$ids   = array_values( array_map( static fn( $x ) => (int) $x['id'], $sessions ) );
+		$lifts = array_map( 'intval', (array) ( $p['lifts_in'] ?? array() ) );
+		foreach ( $ids as $i => $sid ) {
+			if ( in_array( $sid, $lifts, true ) ) {
+				$out[ $sid ] = 'lyfter i gruppen';
+				continue;
+			}
+			if ( $adjacent && ( ( $i > 0 && in_array( $ids[ $i - 1 ], $lifts, true ) ) || ( isset( $ids[ $i + 1 ] ) && in_array( $ids[ $i + 1 ], $lifts, true ) ) ) ) {
+				$out[ $sid ] = 'lyfter i gruppen före eller efter';
+			}
+		}
+		$slot = $p['slot'] ?? 'day';
+		if ( 'day' !== $slot ) {
+			foreach ( $sessions as $x ) {
+				$time = self::time_of( (string) ( $x['start_at'] ?? '' ) );
+				if ( '' === $time || isset( $out[ (int) $x['id'] ] ) ) {
+					continue;
+				}
+				$morning = $time < $midday;
+				if ( ( 'am' === $slot && ! $morning ) || ( 'pm' === $slot && $morning ) ) {
+					$out[ (int) $x['id'] ] = 'am' === $slot ? 'kan bara på förmiddagen' : 'kan bara på eftermiddagen';
+				}
+			}
+		}
+		return $out;
 	}
 
 	public static function orders() {
@@ -94,6 +148,8 @@ class OWLM_Schedule {
 			'loaders_per_group'  => max( 0, min( 20, (int) ( $in['loaders_per_group'] ?? $d['loaders_per_group'] ) ) ),
 			'loaders_per_club'   => max( 1, min( 20, (int) ( $in['loaders_per_club'] ?? $d['loaders_per_club'] ) ) ),
 			'roles'              => array_values( array_intersect( array_keys( self::roles() ), (array) ( $in['roles'] ?? array() ) ) ),
+			'midday'             => preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', (string) ( $in['midday'] ?? '' ) ) ? $in['midday'] : $d['midday'],
+			'rest_adjacent'      => array_key_exists( 'midday', $in ) ? ( empty( $in['rest_adjacent'] ) ? 0 : 1 ) : (int) ( $in['rest_adjacent'] ?? $d['rest_adjacent'] ),
 			'published'          => empty( $in['published'] ) ? 0 : 1,
 		);
 		if ( '' === $out['platform'] ) {
@@ -303,7 +359,8 @@ class OWLM_Schedule {
 				}
 				$best = null;
 				foreach ( $pool as $p ) {
-					if ( in_array( $sid, (array) $p['lifts_in'], true ) || in_array( $p['label'], $taken, true ) ) {
+					$blocked = isset( $p['blocked'] ) ? array_keys( (array) $p['blocked'] ) : (array) $p['lifts_in'];
+					if ( in_array( $sid, array_map( 'intval', $blocked ), true ) || in_array( $p['label'], $taken, true ) ) {
 						continue;
 					}
 					$key = 'ref2' === $role
@@ -468,7 +525,7 @@ class OWLM_Schedule {
 		$pool    = array();
 		$lifters = OWLM_Registrations::lifters_for_competition( $competition_id );
 
-		$add = static function ( $first, $last, $nr, $club, $level, $email = '', $phone = '' ) use ( &$pool ) {
+		$add = static function ( $first, $last, $nr, $club, $level, $email = '', $phone = '', $slot = 'day' ) use ( &$pool ) {
 			$found = $nr ? OWLM_Judges::find( $nr ) : null;
 			$nr    = $found ? $found->judge_nr : $nr;
 			$level = $found && $found->level ? $found->level : $level;
@@ -476,6 +533,9 @@ class OWLM_Schedule {
 			if ( isset( $pool[ $label ] ) ) {
 				$pool[ $label ]['email'] = $pool[ $label ]['email'] ? $pool[ $label ]['email'] : $email;
 				$pool[ $label ]['phone'] = $pool[ $label ]['phone'] ? $pool[ $label ]['phone'] : $phone;
+				if ( 'day' !== $slot ) {
+					$pool[ $label ]['slot'] = $slot;
+				}
 				return;
 			}
 			$pool[ $label ] = array(
@@ -488,15 +548,17 @@ class OWLM_Schedule {
 				'email'      => $email,
 				'phone'      => $phone,
 				'lifts_in'   => array(),
+				'slot'       => self::clean_slot( $slot ),
+				'blocked'    => array(),
 			);
 		};
 
 		foreach ( OWLM_Registrations::officials_for_competition( $competition_id ) as $o ) {
-			$add( $o->first_name, $o->last_name, $o->judge_nr, $o->club, $o->level, $o->email, $o->phone );
+			$add( $o->first_name, $o->last_name, $o->judge_nr, $o->club, $o->level, $o->email, $o->phone, $o->slot ?? 'day' );
 		}
 		foreach ( $lifters as $l ) {
 			if ( $l->judge_nr ) {
-				$add( $l->first_name, $l->last_name, $l->judge_nr, $l->club, '' );
+				$add( $l->first_name, $l->last_name, $l->judge_nr, $l->club, '', '', '', $l->judge_slot ?? 'day' );
 			}
 		}
 
@@ -514,6 +576,17 @@ class OWLM_Schedule {
 				}
 			}
 			$p['lifts_in'] = array_values( array_unique( $p['lifts_in'] ) );
+		}
+		unset( $p );
+
+		// Grupper personen inte kan döma, med orsak.
+		$settings = self::settings( $competition_id );
+		$order    = array();
+		foreach ( self::sessions( $competition_id ) as $x ) {
+			$order[] = array( 'id' => (int) $x->id, 'start_at' => (string) $x->start_at );
+		}
+		foreach ( $pool as &$p ) {
+			$p['blocked'] = self::blocked_sessions( $p, $order, ! empty( $settings['rest_adjacent'] ), $settings['midday'] );
 		}
 		unset( $p );
 		ksort( $pool );
@@ -676,8 +749,9 @@ class OWLM_Schedule {
 		$roles = self::roles();
 		foreach ( $sessions as $x ) {
 			foreach ( $x->officials as $role => $name ) {
-				if ( isset( $pool[ $name ] ) && in_array( (int) $x->id, $pool[ $name ]['lifts_in'], true ) ) {
-					$warn[] = sprintf( '%s är %s i %s men lyfter i samma grupp.', $name, mb_strtolower( $roles[ $role ][0] ?? $role ), $x->name );
+				$why = isset( $pool[ $name ] ) ? ( $pool[ $name ]['blocked'][ (int) $x->id ] ?? '' ) : '';
+				if ( '' !== $why ) {
+					$warn[] = sprintf( '%s är %s i %s men %s.', $name, mb_strtolower( $roles[ $role ][0] ?? $role ), $x->name, $why );
 				}
 			}
 		}
