@@ -217,8 +217,10 @@
 	var searchTimers = new WeakMap();
 	var hitData = new WeakMap();
 	function search(row) {
-		var box = row.querySelector('[data-owlm-search]');
-		if (!box || !cfg.searchUrl) {
+		var box = row && row.querySelector('[data-owlm-search]');
+		var kind = box ? box.getAttribute('data-owlm-search') : '';
+		var baseUrl = kind === 'judge' ? cfg.judgeUrl : cfg.searchUrl;
+		if (!box || !baseUrl) {
 			return;
 		}
 		initSearch(row);
@@ -233,7 +235,7 @@
 			return;
 		}
 		searchTimers.set(box, setTimeout(function () {
-			var url = cfg.searchUrl + (cfg.searchUrl.indexOf('?') === -1 ? '?' : '&') + 'q=' + encodeURIComponent(q) + '&club=' + encodeURIComponent(club);
+			var url = baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + 'q=' + encodeURIComponent(q) + '&club=' + encodeURIComponent(club);
 			fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } })
 				.then(function (r) { return r.ok ? r.json() : null; })
 				.then(function (data) {
@@ -250,29 +252,58 @@
 						var strong = document.createElement('strong');
 						strong.textContent = h.first_name + ' ' + h.last_name;
 						var small = document.createElement('small');
-						small.textContent = [h.club, h.birth_year ? 'född ' + h.birth_year : ''].filter(Boolean).join(' · ');
+						small.textContent = kind === 'judge'
+							? [h.level, h.club, h.judge_nr].filter(Boolean).join(' · ')
+							: [h.club, h.birth_year ? 'född ' + h.birth_year : ''].filter(Boolean).join(' · ');
 						b.appendChild(strong);
 						b.appendChild(small);
 						hitData.set(b, h);
 						li.appendChild(b);
 						hits.appendChild(li);
 					});
-					var none = !(data.hits || []).length && data.listLoaded;
+					var none = !(data.hits || []).length;
 					nohit.hidden = !none;
+					nohit.querySelector('[data-owlm-nohit-msg]').textContent = box.getAttribute(data.listLoaded ? 'data-msg-none' : 'data-msg-empty');
 					var tip = nohit.querySelector('[data-owlm-tip]');
 					if (tip) {
 						tip.remove();
 					}
-					if (none && club) {
+					if (none && club && data.listLoaded) {
 						var p = document.createElement('p');
 						p.setAttribute('data-owlm-tip', '');
-						p.textContent = 'Tips: välj Alla föreningar om lyftaren har licens i en annan förening.';
+						p.textContent = kind === 'judge' ? 'Tips: välj Alla föreningar om domaren tillhör en annan förening.' : 'Tips: välj Alla föreningar om lyftaren har licens i en annan förening.';
 						nohit.insertBefore(p, nohit.querySelector('[data-owlm-manual]'));
 					}
 				})
 				.catch(function () {});
 		}, 300));
 	}
+	function pickJudge(row, h) {
+		var set = function (field, val) {
+			var el = row.querySelector('input[name$="[' + field + ']"]');
+			if (el && val) {
+				el.value = val;
+			}
+		};
+		set('judge_nr', h.judge_nr);
+		set('first_name', h.first_name);
+		set('last_name', h.last_name);
+		var name = row.querySelector('[data-owlm-name]');
+		if (name) {
+			name.textContent = h.first_name + ' ' + h.last_name;
+		}
+		var level = row.querySelector('[data-owlm-level]');
+		if (level && h.level) {
+			level.textContent = h.level;
+			level.hidden = false;
+		}
+		row.querySelector('[data-owlm-search]').remove();
+		var email = row.querySelector('input[name$="[email]"]');
+		if (email) {
+			email.focus();
+		}
+	}
+
 	function pickHit(row, h) {
 		var set = function (sel, val) {
 			var el = row.querySelector(sel);
@@ -308,7 +339,7 @@
 
 	form.addEventListener('focusin', function (e) {
 		if (e.target.matches('[data-owlm-search-q]')) {
-			initSearch(e.target.closest('[data-owlm-lifter]'));
+			initSearch(e.target.closest('li'));
 		}
 	});
 	form.addEventListener('keydown', function (e) {
@@ -322,11 +353,11 @@
 	});
 
 	form.addEventListener('input', function (e) {
-		var row = e.target.closest('[data-owlm-lifter]');
-		if (row && e.target.matches('[data-owlm-search-q]')) {
-			search(row);
+		if (e.target.matches('[data-owlm-search-q]')) {
+			search(e.target.closest('li'));
 			return;
 		}
+		var row = e.target.closest('[data-owlm-lifter]');
 		if (e.target.matches('[data-owlm-extra]')) {
 			update();
 		}
@@ -346,18 +377,28 @@
 		if (e.target.matches('[data-owlm-gender]')) {
 			setClasses(e.target.closest('[data-owlm-lifter]'));
 		} else if (e.target.matches('[data-owlm-search-club]')) {
-			search(e.target.closest('[data-owlm-lifter]'));
+			search(e.target.closest('li'));
 		}
 	});
 
 	form.addEventListener('click', function (e) {
 		var hit = e.target.closest('[data-owlm-hit]');
 		if (hit && hitData.has(hit)) {
-			pickHit(hit.closest('[data-owlm-lifter]'), hitData.get(hit));
+			var hrow = hit.closest('li[data-owlm-lifter], li[data-owlm-official]');
+			if (hrow.hasAttribute('data-owlm-official')) {
+				pickJudge(hrow, hitData.get(hit));
+			} else {
+				pickHit(hrow, hitData.get(hit));
+			}
 			return;
 		}
 		if (e.target.closest('[data-owlm-manual]')) {
-			var mrow = e.target.closest('[data-owlm-lifter]');
+			var mrow = e.target.closest('li[data-owlm-lifter], li[data-owlm-official]');
+			if (mrow.hasAttribute('data-owlm-official')) {
+				mrow.querySelector('[data-owlm-search]').remove();
+				mrow.querySelector('input[name$="[judge_nr]"]').focus();
+				return;
+			}
 			var ord = mrow.querySelector('input[name$="[license_ordered]"]');
 			if (ord) {
 				ord.checked = true;
@@ -369,7 +410,7 @@
 		if (e.target.closest('[data-owlm-add]')) {
 			addRow(list, tpl, '[data-owlm-search-q],[data-owlm-license]');
 		} else if (e.target.closest('[data-owlm-add-official]')) {
-			addRow(officials, officialTpl);
+			addRow(officials, officialTpl, '[data-owlm-search-q],input:not([type=hidden])');
 		} else if (e.target.closest('[data-owlm-remove]')) {
 			var row = e.target.closest('li');
 			if (row && window.confirm('Ta bort raden?')) {

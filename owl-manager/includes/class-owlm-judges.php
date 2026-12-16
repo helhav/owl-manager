@@ -19,6 +19,95 @@ class OWLM_Judges {
 		'district'   => array( 'distrikt', 'district', 'federation' ),
 	);
 
+	public static function init() {
+		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
+	}
+
+	public static function register_routes() {
+		register_rest_route(
+			'owlm/v1',
+			'/judges',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'rest_search' ),
+				'permission_callback' => static function () {
+					return is_user_logged_in();
+				},
+				'args'                => array(
+					'q'    => array( 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field' ),
+					'club' => array( 'type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field' ),
+				),
+			)
+		);
+	}
+
+	public static function rest_search( WP_REST_Request $req ) {
+		$key   = 'owlm_jsearch_' . get_current_user_id();
+		$count = (int) get_transient( $key );
+		if ( $count >= (int) apply_filters( 'owlm_search_limit', 300 ) ) {
+			return new WP_Error( 'owlm_rate_limited', 'För många sökningar. Vänta en stund.', array( 'status' => 429 ) );
+		}
+		set_transient( $key, $count + 1, 10 * MINUTE_IN_SECONDS );
+		return new WP_REST_Response(
+			array(
+				'hits'       => self::search( (string) $req['q'], (string) $req['club'] ),
+				'listLoaded' => self::count() > 0,
+			),
+			200
+		);
+	}
+
+	/**
+	 * Domare där varje sökord finns i förnamn, efternamn eller förening.
+	 *
+	 * @return array<int, array<string, string>>
+	 */
+	public static function search( $query, $club = '', $limit = 10 ) {
+		$words = array_values( array_filter( preg_split( '/\s+/u', trim( (string) $query ) ), static fn( $w ) => mb_strlen( $w ) >= 2 ) );
+		if ( mb_strlen( trim( (string) $query ) ) < 3 || ! $words ) {
+			return array();
+		}
+		global $wpdb;
+		$t     = OWLM_Install::tables();
+		$where = array();
+		$args  = array();
+		foreach ( array_slice( $words, 0, 4 ) as $w ) {
+			$like    = '%' . $wpdb->esc_like( $w ) . '%';
+			$upper   = '%' . $wpdb->esc_like( mb_strtoupper( $w ) ) . '%';
+			$where[] = '(first_name LIKE %s OR last_name LIKE %s OR club LIKE %s OR first_name LIKE %s OR last_name LIKE %s OR club LIKE %s)';
+			array_push( $args, $like, $like, $like, $upper, $upper, $upper );
+		}
+		if ( '' !== trim( (string) $club ) ) {
+			$where[] = '(club = %s OR club = %s)';
+			array_push( $args, trim( $club ), mb_strtoupper( trim( $club ) ) );
+		}
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t['judges']} WHERE " . implode( ' AND ', $where ) . ' ORDER BY last_name, first_name LIMIT 300', $args ) );
+
+		$want = OWLM_Data::fold( $club );
+		$hits = array();
+		foreach ( (array) $rows as $r ) {
+			if ( '' !== $want && OWLM_Data::fold( $r->club ) !== $want ) {
+				continue;
+			}
+			$hits[] = self::public_row( $r );
+			if ( count( $hits ) >= $limit ) {
+				break;
+			}
+		}
+		return $hits;
+	}
+
+	public static function public_row( $r ) {
+		return array(
+			'judge_nr'   => $r->judge_nr,
+			'first_name' => OWLM_Data::nice_name( $r->first_name ),
+			'last_name'  => OWLM_Data::nice_name( $r->last_name ),
+			'club'       => OWLM_Data::nice_name( OWLM_Data::canonical_club( $r->club ) ),
+			'level'      => $r->level,
+		);
+	}
+
 	public static function normalize( $nr ) {
 		return strtoupper( preg_replace( '/\s+/', '', (string) $nr ) );
 	}

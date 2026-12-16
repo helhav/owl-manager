@@ -61,6 +61,7 @@ class OWLM_Frontend {
 		$data = array(
 			'restUrl' => esc_url_raw( rest_url( 'owlm/v1/license/' ) ),
 			'searchUrl' => esc_url_raw( rest_url( 'owlm/v1/search' ) ),
+			'judgeUrl'  => esc_url_raw( rest_url( 'owlm/v1/judges' ) ),
 			'nonce'   => wp_create_nonce( 'wp_rest' ),
 		);
 		if ( $competition ) {
@@ -555,7 +556,12 @@ class OWLM_Frontend {
 	/**
 	 * Sökruta i licenslistan överst på en ny lyftare. Fälten saknar name och skickas inte.
 	 */
-	private static function render_search() {
+	/**
+	 * Sökruta överst på en ny lyftare eller domare. Fälten saknar name och skickas inte.
+	 *
+	 * @param string $kind lifter eller judge.
+	 */
+	private static function render_search( $kind = 'lifter' ) {
 		static $options = null;
 		if ( null === $options ) {
 			$options = '<option value="">Alla föreningar</option>';
@@ -567,16 +573,30 @@ class OWLM_Frontend {
 				$options .= '</optgroup>';
 			}
 		}
+		$judge = 'judge' === $kind;
+		$texts = $judge
+			? array(
+				'label' => 'Sök i domarregistret',
+				'hint'  => 'Förnamn, efternamn eller förening',
+				'none'  => 'Personen finns inte i STF:s domarregister. Bara domare med licens kan anmälas som domare.',
+				'empty' => 'Domarregistret är inte inläst än. Skriv domarnumret själv.',
+			)
+			: array(
+				'label' => 'Sök i licenslistan',
+				'hint'  => 'Skriv minst tre bokstäver',
+				'none'  => 'Hittar du inte lyftaren? Då behöver hen ansöka om licens hos STF. Du kan ändå anmäla lyftaren och fylla i uppgifterna själv.',
+				'empty' => 'Licenslistan är inte inläst än. Fyll i uppgifterna själv.',
+			);
 		?>
-		<div class="owlm-search" data-owlm-search>
+		<div class="owlm-search" data-owlm-search="<?php echo esc_attr( $judge ? 'judge' : 'lifter' ); ?>" data-msg-none="<?php echo esc_attr( $texts['none'] ); ?>" data-msg-empty="<?php echo esc_attr( $texts['empty'] ); ?>">
 			<div class="owlm-grid owlm-grid--2">
-				<label>Sök i licenslistan<input type="search" placeholder="Skriv minst tre bokstäver" autocomplete="off" autocapitalize="words" enterkeyhint="search" data-owlm-search-q></label>
+				<label><?php echo esc_html( $texts['label'] ); ?><input type="search" placeholder="<?php echo esc_attr( $texts['hint'] ); ?>" autocomplete="off" autocapitalize="words" enterkeyhint="search" data-owlm-search-q></label>
 				<label>Förening<select data-owlm-search-club><?php echo $options; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- byggd med esc_ ovan. ?></select></label>
 			</div>
 			<ul class="owlm-hits" data-owlm-hits aria-live="polite"></ul>
 			<div class="owlm-nohit" data-owlm-nohit hidden>
-				<p><strong>Hittar du inte lyftaren?</strong> Då behöver hen ansöka om licens hos STF. Du kan ändå anmäla lyftaren och fylla i uppgifterna själv.</p>
-				<button type="button" class="owlm-btn" data-owlm-manual>Fyll i för hand</button>
+				<p data-owlm-nohit-msg></p>
+				<button type="button" class="owlm-btn" data-owlm-manual><?php echo $judge ? 'Skriv in själv' : 'Fyll i för hand'; ?></button>
 			</div>
 		</div>
 		<?php
@@ -594,14 +614,15 @@ class OWLM_Frontend {
 		<li class="owlm-lifter owlm-official" data-owlm-official>
 			<input type="hidden" name="<?php echo esc_attr( $name( 'id' ) ); ?>" value="<?php echo esc_attr( $v( 'id' ) ); ?>">
 			<div class="owlm-lifter__head">
-				<span class="owlm-lifter__name"><?php echo esc_html( trim( $v( 'first_name' ) . ' ' . $v( 'last_name' ) ) ); ?></span>
-				<?php if ( $v( 'level' ) ) : ?>
-					<span class="owlm-badge"><?php echo esc_html( $v( 'level' ) ); ?></span>
-				<?php endif; ?>
+				<span class="owlm-lifter__name" data-owlm-name><?php echo esc_html( trim( $v( 'first_name' ) . ' ' . $v( 'last_name' ) ) ); ?></span>
+				<span class="owlm-badge" data-owlm-level<?php echo $v( 'level' ) ? '' : ' hidden'; ?>><?php echo esc_html( $v( 'level' ) ); ?></span>
 				<?php if ( $editable ) : ?>
 					<button type="button" class="owlm-icon" data-owlm-remove aria-label="Ta bort domare">✕</button>
 				<?php endif; ?>
 			</div>
+			<?php if ( $editable && '' === $v( 'judge_nr' ) && '' === $v( 'last_name' ) ) : ?>
+				<?php self::render_search( 'judge' ); ?>
+			<?php endif; ?>
 			<div class="owlm-grid">
 				<label>Domarnummer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
 				<label>Förnamn<input type="text" name="<?php echo esc_attr( $name( 'first_name' ) ); ?>" value="<?php echo esc_attr( $v( 'first_name' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
