@@ -220,7 +220,11 @@ class OWLM_Admin {
 				$msg = sprintf( '%d domare är inlästa.', $n );
 			} else {
 				$n   = OWLM_Licenses::import( $file['tmp_name'], sanitize_file_name( $file['name'] ) );
-				$msg = sprintf( '%d licenser är inlästa.', $n );
+				$msg   = sprintf( '%d licenser är inlästa.', $n );
+				$added = (int) ( get_option( 'owlm_licenses_imported' )['clubs_added'] ?? 0 );
+				if ( $added ) {
+					$msg .= sprintf( ' %d nya föreningar lades till i föreningslistan under Inställningar.', $added );
+				}
 			}
 			self::redirect_notice( $back, 'success', $msg );
 		} catch ( RuntimeException $e ) {

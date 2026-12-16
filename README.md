@@ -55,6 +55,10 @@ Föreningen loggar in eller skapar konto direkt på anmälningssidan. Förening 
 
 Varje gång en anmälan sparas får föreningen ett mejl med lyftarna och en länk tillbaka till anmälan. Båda delarna går att slå av under Owl Manager → Inställningar. Inloggning har en spärr per IP och kontoskapandet en dold fälla för robotar.
 
+## STF:s licensfiler
+
+Både tävlingslicenserna och domarlicenserna kan laddas upp precis som STF skickar dem, under Register. Från tävlingslicenserna hämtas distriktet för varje lyftare, och föreningar som saknas i föreningslistan läggs till. Domarfilen i OWLCMS-format läses med namn, domarnummer, nivå, förening och distrikt.
+
 ## Test
 
 ```

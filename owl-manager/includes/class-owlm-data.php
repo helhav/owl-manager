@@ -218,6 +218,67 @@ class OWLM_Data {
 		return trim( preg_replace( '/\s+/', ' ', (string) $club ) );
 	}
 
+	/**
+	 * Lägger till föreningar som saknas i listan. Befintliga rader ändras inte.
+	 *
+	 * @param array<string,string> $pairs förening => distrikt, gärna versaler som i STF:s fil.
+	 * @return int Antal nya föreningar.
+	 */
+	public static function merge_clubs( array $pairs ) {
+		$raw   = (string) get_option( 'owlm_club_districts', self::default_club_districts() );
+		$known = array();
+		foreach ( self::lines( $raw ) as $line ) {
+			$known[ self::fold( explode( '=', $line, 2 )[0] ) ] = true;
+		}
+		$new = array();
+		foreach ( $pairs as $club => $district ) {
+			$key = self::fold( $club );
+			if ( '' === $key || isset( $known[ $key ] ) ) {
+				continue;
+			}
+			$known[ $key ] = true;
+			$new[]         = self::nice_name( $club ) . ' = ' . self::district_name( $district );
+		}
+		if ( $new ) {
+			sort( $new, SORT_NATURAL | SORT_FLAG_CASE );
+			update_option( 'owlm_club_districts', rtrim( $raw ) . "\n" . implode( "\n", $new ) );
+		}
+		return count( $new );
+	}
+
+	/**
+	 * Distriktets namn som det redan står i listan, annars snyggat från versaler.
+	 */
+	public static function district_name( $district ) {
+		$key = self::fold( $district );
+		foreach ( array_keys( self::clubs_by_district() ) as $name ) {
+			if ( self::fold( $name ) === $key ) {
+				return $name;
+			}
+		}
+		return self::nice_name( $district );
+	}
+
+	/**
+	 * "ALLMÄNNA SK" blir "Allmänna SK". Korta förkortningar som SK, TLK och IF behålls i versaler.
+	 */
+	public static function nice_name( $text ) {
+		$text = trim( preg_replace( '/\s+/', ' ', (string) $text ) );
+		if ( $text !== mb_strtoupper( $text ) ) {
+			return $text; // Redan blandade bokstäver, lita på stavningen.
+		}
+		$words = explode( ' ', $text );
+		foreach ( $words as $i => $w ) {
+			$letters = preg_replace( '/[^\p{L}]/u', '', $w );
+			// Förkortningar: utan vokaler (AK, TLK, SK) eller vanliga idrottsförkortningar.
+			$abbrev  = '' !== $letters && ( ! preg_match( '/[AEIOUYÅÄÖ]/u', $letters ) || in_array( $letters, array( 'AK', 'IF', 'IFK', 'IK', 'IS', 'AIK', 'AIF', 'AIS', 'AF', 'ABK', 'HAK', 'GIF', 'OK', 'BOIS', 'SAIK' ), true ) );
+			if ( ! $abbrev ) {
+				$words[ $i ] = mb_convert_case( mb_strtolower( $w ), MB_CASE_TITLE );
+			}
+		}
+		return implode( ' ', $words );
+	}
+
 	public static function fold( $text ) {
 		return mb_strtolower( trim( preg_replace( '/\s+/', ' ', (string) $text ) ) );
 	}

@@ -17,6 +17,9 @@ class OWLM_Licenses {
 		'club'       => array( 'team', 'lag', 'förening', 'klubb', 'club' ),
 		'birth_date' => array( 'birth date or birth year', 'födelsedatum eller födelse år', 'födelsedatum', 'födelsedag', 'birth date', 'född' ),
 		'gender'     => array( 'm/f', 'kön', 'gender' ),
+		'district'   => array( 'distrikt', 'district', 'förbund', 'federation' ),
+		// STF:s fil har distriktet i coach-kolumnen. Används bara om värdet ser ut som ett distrikt.
+		'coach'      => array( 'coach', 'tränare' ),
 	);
 
 	public static function init() {
@@ -113,6 +116,10 @@ class OWLM_Licenses {
 			if ( 'K' === $gender || 'D' === $gender ) {
 				$gender = 'F';
 			}
+			$district = sanitize_text_field( isset( $map['district'] ) ? ( $cells[ $map['district'] ] ?? '' ) : '' );
+			if ( '' === $district && isset( $map['coach'] ) && self::looks_like_district( $cells[ $map['coach'] ] ?? '' ) ) {
+				$district = sanitize_text_field( $cells[ $map['coach'] ] );
+			}
 			$records[ $license ] = array(
 				$license,
 				sanitize_text_field( isset( $map['first_name'] ) ? ( $cells[ $map['first_name'] ] ?? '' ) : '' ),
@@ -120,6 +127,7 @@ class OWLM_Licenses {
 				isset( $map['birth_date'] ) ? OWLM_Xlsx::to_date( $cells[ $map['birth_date'] ] ?? '' ) : null,
 				in_array( $gender, array( 'M', 'F' ), true ) ? $gender : '',
 				sanitize_text_field( isset( $map['club'] ) ? ( $cells[ $map['club'] ] ?? '' ) : '' ),
+				$district,
 			);
 		}
 		if ( ! $records ) {
@@ -134,7 +142,7 @@ class OWLM_Licenses {
 			$placeholders = array();
 			$values       = array();
 			foreach ( $chunk as $r ) {
-				$placeholders[] = null === $r[3] ? '(%s,%s,%s,NULL,%s,%s)' : '(%s,%s,%s,%s,%s,%s)';
+				$placeholders[] = null === $r[3] ? '(%s,%s,%s,NULL,%s,%s,%s)' : '(%s,%s,%s,%s,%s,%s,%s)';
 				$values[]       = $r[0];
 				$values[]       = $r[1];
 				$values[]       = $r[2];
@@ -143,17 +151,30 @@ class OWLM_Licenses {
 				}
 				$values[] = $r[4];
 				$values[] = $r[5];
+				$values[] = $r[6];
 			}
 			$wpdb->query(
 				$wpdb->prepare(
-					"INSERT INTO {$t['licenses']} (license, first_name, last_name, birth_date, gender, club) VALUES " . implode( ',', $placeholders ),
+					"INSERT INTO {$t['licenses']} (license, first_name, last_name, birth_date, gender, club, district) VALUES " . implode( ',', $placeholders ),
 					$values
 				)
 			);
 		}
 		// phpcs:enable
-		update_option( 'owlm_licenses_imported', array( 'file' => sanitize_file_name( $filename ), 'time' => current_time( 'mysql' ), 'count' => count( $records ) ), false );
+		$pairs = array();
+		foreach ( $records as $r ) {
+			if ( '' !== $r[5] && '' !== $r[6] ) {
+				$pairs[ $r[5] ] = $r[6];
+			}
+		}
+		$added = OWLM_Data::merge_clubs( $pairs );
+		update_option( 'owlm_licenses_imported', array( 'file' => sanitize_file_name( $filename ), 'time' => current_time( 'mysql' ), 'count' => count( $records ), 'clubs_added' => $added ), false );
 		return count( $records );
+	}
+
+	/** "STOCKHOLMS TF", "Västra Svealands TF" och liknande. */
+	public static function looks_like_district( $text ) {
+		return (bool) preg_match( '/\bTF$|förbund$/iu', trim( (string) $text ) );
 	}
 
 	/**

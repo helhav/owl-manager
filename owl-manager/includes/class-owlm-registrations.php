@@ -231,6 +231,7 @@ class OWLM_Registrations {
 				'judge_nr'           => $judge_nr,
 				'instagram'          => self::instagram( $r['instagram'] ?? '' ),
 				'song'               => mb_substr( sanitize_text_field( $r['song'] ?? '' ), 0, 255 ),
+				'district'           => $found && ! empty( $found->district ) ? OWLM_Data::district_name( $found->district ) : '',
 			);
 			if ( $errs ) {
 				$errors[ count( $clean ) ] = $errs;
@@ -251,7 +252,10 @@ class OWLM_Registrations {
 		$district = OWLM_Data::district_for_club( $club );
 		foreach ( $lifters as &$l ) {
 			$l['club']     = $l['club'] ? $l['club'] : $club;
-			$l['district'] = $l['club'] === $club ? $district : OWLM_Data::district_for_club( $l['club'] );
+			if ( empty( $l['district'] ) ) {
+				// Licenslistans distrikt går först. Annars föreningens distrikt enligt inställningen.
+				$l['district'] = $l['club'] === $club ? $district : OWLM_Data::district_for_club( $l['club'] );
+			}
 		}
 		unset( $l );
 		self::sync_rows( OWLM_Install::tables()['lifters'], $entry_id, $competition_id, $lifters, wp_list_pluck( self::get_lifters( $entry_id ), 'id' ) );

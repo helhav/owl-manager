@@ -221,6 +221,18 @@ check( 'Hägersten TLK' === OWLM_Account::posted_club( array( 'club_pick' => 'H�
 check( 'Egen IF' === OWLM_Account::posted_club( array( 'club_pick' => '__annan', 'club_other' => 'Egen IF' ) ), 'annan förening' );
 check( '' === OWLM_Account::posted_club( array( 'club_pick' => '__annan', 'club_other' => ' ' ) ), 'tom annan förening godtas inte' );
 
+echo "STF:s licensfiler\n";
+check( 'Allmänna SK' === OWLM_Data::nice_name( 'ALLMÄNNA SK' ), 'versaler blir snyggt namn' );
+check( 'IFK Umeå' === OWLM_Data::nice_name( 'IFK UMEÅ' ) && 'När IF' === OWLM_Data::nice_name( 'NÄR IF' ), 'förkortningar behålls' );
+check( 'Crossfit Gothenburg' === OWLM_Data::nice_name( 'Crossfit Gothenburg' ), 'blandad stavning lämnas' );
+check( 'Stockholms TF' === OWLM_Data::district_name( 'STOCKHOLMS TF' ), 'distrikt matchas mot listan' );
+check( OWLM_Licenses::looks_like_district( 'STOCKHOLMS TF' ) && ! OWLM_Licenses::looks_like_district( 'Anna Coach' ), 'distrikt i coach-kolumnen' );
+check( 'Förbundsdomare' === OWLM_Judges::level_label( 'National', 'F-088' ) && 'Internationell kat. 1' === OWLM_Judges::level_label( 'IWF 1', 'K1-1' ), 'OWLCMS-nivåer översätts' );
+check( 'Distriktsdomare' === OWLM_Judges::level_label( '', 'D-12' ), 'nivå från domarnumret' );
+$before = OWLM_Data::clubs_by_district();
+$added  = OWLM_Data::merge_clubs( array( 'SPÅRVÄGENS TLK' => 'STOCKHOLMS TF', 'NYA KLUBBEN AK' => 'STOCKHOLMS TF' ) );
+check( 1 === $added && in_array( 'Nya Klubben AK', OWLM_Data::clubs_by_district()['Stockholms TF'], true ), 'bara saknade föreningar läggs till' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

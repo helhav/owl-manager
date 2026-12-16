@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class OWLM_Install {
 
-	const DB_VERSION = '4';
+	const DB_VERSION = '5';
 
 	public static function tables() {
 		global $wpdb;
@@ -107,6 +107,7 @@ class OWLM_Install {
 				birth_date date NULL,
 				gender char(1) NOT NULL DEFAULT '',
 				club varchar(191) NOT NULL DEFAULT '',
+				district varchar(100) NOT NULL DEFAULT '',
 				PRIMARY KEY  (license)
 			) $charset;"
 		);
