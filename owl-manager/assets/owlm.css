@@ -117,18 +117,22 @@
 /* Inloggning och konto på anmälningssidan */
 .owlm-bar { margin: 0 0 1rem; font-size: .95rem; color: var(--owlm-muted); }
 .owlm-bar a { font-weight: 600; }
-.owlm-auth { max-width: 560px; border: 1px solid var(--owlm-border); border-radius: var(--owlm-radius); padding: 1rem 1.1rem 1.1rem; }
-.owlm-auth .owlm-notice { margin-top: 0; padding: 0; background: none; border: 0; }
-.owlm-tabs { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--owlm-border); }
+.owlm-auth { max-width: 460px; border: 1px solid var(--owlm-border); border-radius: 12px; padding: 1.5rem; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+.owlm-auth .owlm-notice { margin: 0 0 1.25rem; padding: 0; background: none; border: 0; line-height: 1.5; }
+.owlm-tabs { display: flex; gap: .25rem; margin: 0 0 1.5rem; border-bottom: 1px solid var(--owlm-border); }
 .owlm-tab { flex: 1; min-height: 44px; padding: .5rem .75rem; font: inherit; font-weight: 600; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--owlm-muted); cursor: pointer; }
 .owlm-tab[aria-selected="true"] { color: inherit; border-bottom-color: var(--owlm-accent); }
+.owlm-auth-fields { display: flex; flex-direction: column; gap: 1.1rem; }
+.owlm .owlm-auth-fields label:not(.owlm-check) { display: flex; flex-direction: column; gap: .4rem; width: 100%; }
+.owlm .owlm-auth-fields input[type=text], .owlm .owlm-auth-fields input[type=password] { width: 100%; box-sizing: border-box; }
+.owlm .owlm-auth-fields .owlm-check { display: flex; flex-direction: row; align-items: center; gap: .5rem; font-weight: 400; }
 .owlm-auth-form input[type=password] { width: 100%; min-height: 44px; padding: .5rem .65rem; font: inherit; font-weight: 400; font-size: 16px; border: 1px solid var(--owlm-border); border-radius: 8px; background: #fff; color: inherit; }
-.owlm-auth-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: .5rem 0 0; }
-.owlm-auth-actions .owlm-btn { flex: 1 1 auto; }
+.owlm-auth-actions { display: flex; flex-direction: column; align-items: stretch; gap: .9rem; margin: 1.5rem 0 0; text-align: center; }
+.owlm-auth-actions .owlm-btn { width: 100%; min-height: 48px; font-size: 1rem; }
+.owlm-auth-lost { font-size: .92rem; }
 .owlm-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 @media (min-width: 640px) {
 	.owlm-grid--2 { grid-template-columns: 1fr 1fr; }
-	.owlm-auth-actions .owlm-btn { flex: 0 0 auto; }
 }
 .owlm-club { display: grid; gap: .75rem; }
 .owlm-club [hidden] { display: none; }

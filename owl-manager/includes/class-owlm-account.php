@@ -87,13 +87,13 @@ class OWLM_Account {
 		wp_nonce_field( 'owlm_login', 'owlm_auth_nonce' );
 		echo '<input type="hidden" name="owlm_auth" value="login">';
 		printf( '<input type="hidden" name="redirect_to" value="%s">', esc_attr( $redirect ) );
-		echo '<div class="owlm-grid">';
+		echo '<div class="owlm-auth-fields">';
 		echo '<label>E-post eller användarnamn<input type="text" name="log" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>';
 		echo '<label>Lösenord<input type="password" name="pwd" autocomplete="current-password" required></label>';
 		echo '<label class="owlm-check"><input type="checkbox" name="rememberme" value="1" checked> Kom ihåg mig</label>';
 		echo '</div>';
 		echo '<p class="owlm-auth-actions"><button type="submit" class="owlm-btn owlm-btn--primary">Logga in</button>';
-		printf( ' <a href="%s">Glömt lösenord?</a></p>', esc_url( $lost ) );
+		printf( '<a class="owlm-auth-lost" href="%s">Glömt lösenord?</a></p>', esc_url( $lost ) );
 		echo '</form>';
 
 		// Skapa konto.
