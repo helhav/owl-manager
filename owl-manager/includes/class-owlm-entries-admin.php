@@ -231,6 +231,12 @@ class OWLM_Entries_Admin {
 			wp_nonce_field( 'owlm_admin_' . $c['id'], '_wpnonce', true, false ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			(int) $c['id']
 		);
+		printf(
+			' <form method="post" action="%s" style="display:inline">%s<input type="hidden" name="action" value="owlm_admin_lifter"><input type="hidden" name="do" value="fetch_pb"><input type="hidden" name="competition" value="%d"><button class="button" title="Hämtar bästa ryck, stöt och total från tavling.tyngdlyftning.com. Ett lägre värde i anmälan skrivs över.">Hämta tävlings-PB från resultatportalen</button></form>',
+			esc_url( admin_url( 'admin-post.php' ) ),
+			wp_nonce_field( 'owlm_admin_' . $c['id'], '_wpnonce', true, false ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			(int) $c['id']
+		);
 		self::entry_filter( $c, 'lyftare', $entries, $filter );
 		echo '</div>';
 
@@ -381,6 +387,16 @@ class OWLM_Entries_Admin {
 		$id     = absint( $raw['id'] ?? 0 );
 		$filter = absint( $raw['filter'] ?? ( $raw['entry'] ?? 0 ) );
 		$back   = self::url( $cid, 'lyftare', array( 'entry' => $filter ) );
+
+		if ( 'fetch_pb' === $do ) {
+			$r = OWLM_Results::fill_competition( $cid );
+			if ( $r['error'] ) {
+				self::notice( 'error', 'Resultatportalen svarar inte: ' . $r['error'] . sprintf( ' %d lyftare hann uppdateras.', $r['updated'] ) );
+			} else {
+				self::notice( 'success', sprintf( '%d lyftare fick tävlings-PB från resultatportalen. %d finns inte där, troligen nya lyftare.', $r['updated'], $r['missing'] ) );
+			}
+			self::go( $back );
+		}
 
 		if ( 'check_all' === $do ) {
 			list( $done, $left ) = OWLM_Registrations::check_all_licenses( $cid );

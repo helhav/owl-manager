@@ -68,6 +68,7 @@ class OWLM_Frontend {
 			'restUrl' => esc_url_raw( rest_url( 'owlm/v1/license/' ) ),
 			'searchUrl' => esc_url_raw( rest_url( 'owlm/v1/search' ) ),
 			'judgeUrl'  => esc_url_raw( rest_url( 'owlm/v1/judges' ) ),
+			'pbUrl'     => esc_url_raw( rest_url( 'owlm/v1/pb' ) ),
 			'nonce'   => wp_create_nonce( 'wp_rest' ),
 		);
 		if ( $competition ) {
@@ -409,6 +410,9 @@ class OWLM_Frontend {
 				<fieldset class="owlm-section">
 					<legend>Lyftare</legend>
 					<p class="owlm-hint">Skriv licensnumret så fylls namn och födelsedatum i från STF:s licenslista.</p>
+					<?php if ( $open && $lifters && ! empty( $lifters[0]['id'] ) ) : ?>
+						<p class="owlm-pb-all"><button type="button" class="owlm-btn" data-owlm-pb-all>Hämta PB och senaste startvikter för alla</button> <small data-owlm-pb-all-msg>Från STF:s resultat på tavling.tyngdlyftning.com. PB fylls i, startvikterna visas som förslag. Kontrollera och tryck Spara.</small></p>
+					<?php endif; ?>
 					<ol class="owlm-lifters" data-owlm-lifters>
 						<?php
 						foreach ( $lifters as $i => $l ) {
@@ -534,6 +538,10 @@ class OWLM_Frontend {
 					<label>PB stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_cj' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_cj' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
 					<label>PB total<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_total' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_total' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
 				</div>
+				<?php if ( $editable ) : ?>
+					<div class="owlm-suggest" data-owlm-suggest hidden></div>
+					<?php self::render_pb_fetch(); ?>
+				<?php endif; ?>
 				<?php if ( '' !== $v( 'judge_nr' ) ) : ?>
 					<?php self::render_judge_compact( $name, 'judge_slot', 'judge_', $v( 'judge_slot' ), $v( 'judge_lunch' ), $v( 'judge_allergies' ), $dis, 'Dömer ' . $v( 'judge_nr' ) ); ?>
 				<?php endif; ?>
@@ -575,6 +583,9 @@ class OWLM_Frontend {
 				<label>Startvikt stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'cj_decl' ) ); ?>" value="<?php echo esc_attr( $v( 'cj_decl' ) ); ?>" inputmode="numeric" data-owlm-cj<?php echo $dis; ?>></label>
 				<label>Anmäld total<output data-owlm-total><?php echo esc_html( (string) $total ); ?></output></label>
 			</div>
+			<?php if ( $editable ) : ?>
+				<div class="owlm-suggest" data-owlm-suggest hidden></div>
+			<?php endif; ?>
 			<details class="owlm-pb"<?php echo ( $v( 'pb_snatch' ) || $v( 'pb_cj' ) || $v( 'pb_total' ) ) ? ' open' : ''; ?>>
 				<summary>Tävlingspers (visas för speakern)</summary>
 				<div class="owlm-grid owlm-grid--kg">
@@ -582,6 +593,9 @@ class OWLM_Frontend {
 					<label>PB stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_cj' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_cj' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
 					<label>PB total<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_total' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_total' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
 				</div>
+				<?php if ( $editable ) : ?>
+					<?php self::render_pb_fetch(); ?>
+				<?php endif; ?>
 			</details>
 			<?php endif; ?>
 			<div class="owlm-grid">
@@ -605,6 +619,15 @@ class OWLM_Frontend {
 				</div>
 			<?php endif; ?>
 		</li>
+		<?php
+	}
+
+	/**
+	 * Knapp som hämtar tävlings-PB från resultatportalen till raden.
+	 */
+	private static function render_pb_fetch() {
+		?>
+		<div class="owlm-pbfetch"><button type="button" class="owlm-link" data-owlm-pb>Hämta PB och senaste startvikter</button> <small data-owlm-pb-msg aria-live="polite"></small></div>
 		<?php
 	}
 

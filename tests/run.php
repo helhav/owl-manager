@@ -319,6 +319,34 @@ check( array( 'Lax', 'Gluten, nötter' ) === OWLM_Data::clean_diet( array( 'lunc
 check( array( '', 'Laktos' ) === OWLM_Data::clean_diet( array( 'judge_allergies' => 'Laktos' ), 'judge_' ), 'allergier som en textrad' );
 check( array( array( 'Gluten' ), 'Nötter' ) === OWLM_Data::split_allergies( 'gluten, Nötter', array( 'Gluten', 'Laktos' ) ), 'sparade allergier delas i kryss och övrigt' );
 
+echo "Tävlings-PB från resultatportalen\n";
+$best = OWLM_Results::best_of( array( 'progress' => array(
+	array( 'competition_name' => 'USM 2025', 'date' => '2025-05-24', 'best_snatch_kg' => 23.0, 'best_clean_and_jerk_kg' => 30.0, 'total_kg' => 53.0 ),
+	array( 'competition_name' => 'UJDM 2025', 'date' => '2025-10-25', 'best_snatch_kg' => null, 'best_clean_and_jerk_kg' => 52.5, 'total_kg' => null ),
+	array( 'competition_name' => 'Serie 4 2026', 'date' => '2026-09-26', 'best_snatch_kg' => 35.0, 'best_clean_and_jerk_kg' => 50.0, 'total_kg' => 85.0 ),
+) ) );
+check( 35 === $best['snatch'] && 52 === $best['cj'] && 85 === $best['total'] && 'Serie 4 2026' === $best['total_at'], 'bästa ryck, stöt och total, även ur tävlingar utan total' );
+check( null === OWLM_Results::best_of( array( 'okänt' => 1 ) )['total'], 'okänt svar ger inget PB' );
+check( 90 === OWLM_Results::best_of( array( 'items' => array( array( 'total_kg' => 90 ) ) ) )['total'], 'läser items om progress saknas' );
+$last = OWLM_Results::last_of( array( 'items' => array(
+	array( 'date' => '2026-05-09', 'competition_name' => 'Ungdoms SM 2026', 'attempts' => array( array( 'lift' => 'snatch', 'number' => 1, 'weight_kg' => 30.0 ), array( 'lift' => 'clean_and_jerk', 'number' => 1, 'weight_kg' => 40.0 ) ) ),
+	array( 'date' => '2026-09-26', 'competition_name' => 'Serie 4 Sandviken 2026', 'attempts' => array( array( 'lift' => 'clean_and_jerk', 'number' => 1, 'weight_kg' => 45.0 ), array( 'lift' => 'snatch', 'number' => 2, 'weight_kg' => 35.0 ), array( 'lift' => 'snatch', 'number' => 1, 'weight_kg' => 35.0 ) ) ),
+) ) );
+check( 'Serie 4 Sandviken 2026' === $last['name'] && 35 === $last['snatch'] && 45 === $last['cj'], 'öppningsförsök från senaste tävlingen' );
+check( null === OWLM_Results::last_of( array( 'items' => array( array( 'date' => '2026-01-01' ) ) ) ), 'tävling utan försök ger inget förslag' );
+$idx = array(
+	OWLM_Results::index_row( array( 'id' => 1, 'first_name' => 'Aaron', 'last_name' => 'NORRBOM', 'license' => 'STF000843', 'birth_year' => 2013 ) ),
+	OWLM_Results::index_row( array( 'id' => 2, 'first_name' => 'Aaron', 'last_name' => 'Norrbom', 'license' => null, 'birth_year' => 2013 ) ),
+	OWLM_Results::index_row( array( 'id' => 3, 'first_name' => 'Aaron', 'last_name' => 'Norrbom', 'license' => null, 'birth_year' => 1980 ) ),
+	OWLM_Results::index_row( array( 'name' => 'saknar id' ) ),
+);
+$idx = array_values( array_filter( $idx ) );
+check( 3 === count( $idx ), 'rader utan id hoppas över' );
+check( array( 1, 2 ) === OWLM_Results::match( $idx, 'stf000843', 'Aaron', 'Norrbom', 2013 ), 'licens och namn med samma födelseår slås ihop' );
+check( array( 1 ) === OWLM_Results::match( $idx, 'STF000843', 'Annat', 'Namn', 0 ), 'licens räcker' );
+check( array() === OWLM_Results::match( $idx, '', 'Aaron', 'Norrbom', 0 ), 'namn utan födelseår matchar inte' );
+check( array( 3 ) === OWLM_Results::match( $idx, '', 'Aaron', 'Norrbom', 1980 ), 'namn och födelseår' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

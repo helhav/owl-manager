@@ -55,3 +55,7 @@ function check( $cond, $label ) {
 		++$GLOBALS['owlm_failures'];
 	}
 }
+if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
+	define( 'HOUR_IN_SECONDS', 3600 );
+}
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-results.php';

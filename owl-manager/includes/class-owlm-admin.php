@@ -29,6 +29,7 @@ class OWLM_Admin {
 		register_setting( 'owlm_settings', 'owlm_page_id', array( 'sanitize_callback' => 'absint' ) );
 		register_setting( 'owlm_settings', 'owlm_kinds', $text );
 		register_setting( 'owlm_settings', 'owlm_whatsapp', array( 'sanitize_callback' => 'esc_url_raw' ) );
+		register_setting( 'owlm_settings', OWLM_Results::OPTION_API, array( 'sanitize_callback' => 'esc_url_raw' ) );
 		$flag = array(
 			'sanitize_callback' => static function ( $v ) {
 				return empty( $v ) ? '0' : '1';
@@ -90,6 +91,11 @@ class OWLM_Admin {
 						<th><label for="owlm_whatsapp">Länk till WhatsApp-grupp</label></th>
 						<td><input type="url" class="regular-text" id="owlm_whatsapp" name="owlm_whatsapp" value="<?php echo esc_attr( get_option( 'owlm_whatsapp', '' ) ); ?>" placeholder="https://chat.whatsapp.com/...">
 						<p class="description">Visas för föreningarna med en rekommendation att gå med. Kan ändras per tävling.</p></td>
+					</tr>
+					<tr>
+						<th><label for="owlm_results_api">Resultatportal för tävlings-PB</label></th>
+						<td><input type="url" class="regular-text" id="owlm_results_api" name="<?php echo esc_attr( OWLM_Results::OPTION_API ); ?>" value="<?php echo esc_attr( get_option( OWLM_Results::OPTION_API, '' ) ); ?>" placeholder="<?php echo esc_attr( OWLM_Results::DEFAULT_API ); ?>">
+						<p class="description">Varifrån tävlings-PB hämtas. Lämna tomt för STF:s portal. Svaren sparas några timmar.</p></td>
 					</tr>
 					<tr>
 						<th>Föreningskonton</th>

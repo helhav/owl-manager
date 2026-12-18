@@ -75,6 +75,10 @@ När en förening väljer en lyftare som finns i domarregistret, med samma namn 
 
 Körschemat följer valet. Förmiddag är grupper som startar före ett klockslag som ställs in per tävling, normalt 12.00. En domare som lyfter dömer aldrig sin egen grupp och normalt inte heller gruppen före eller efter. Det går att stänga av under körschemats inställningar.
 
+## Tävlings-PB och senaste startvikter
+
+PB i ryck, stöt och total hämtas från STF:s resultatportal (tavling.tyngdlyftning.com) med knappen Hämta PB och senaste startvikter, per lyftare eller för alla. Lyftaren hittas på licensnummer, annars på namn och födelseår. Ett lägre PB i anmälan skrivs över, ett högre lämnas. Under startvikterna visas öppningsförsöken från lyftarens senaste tävling, med namn och datum, och Använd fyller i dem. Under Anmälda finns knappen Hämta tävlings-PB från resultatportalen för hela tävlingen. Portalens adress går att ändra under Inställningar. Svaren sparas några timmar och senaste lyftarlistan finns kvar om portalen inte svarar.
+
 ## Lunch till domarna
 
 Domare och lyftare som dömer väljer lunch och kryssar i allergier när föreningen anmäler dem. Lunchalternativen och allergierna ställer du in per tävling under Lunch till domarna, ett alternativ per rad. Standard är Kyckling, Lax, Vegetariskt och Veganskt, med Gluten och Laktos att kryssa i. Det finns också en ruta för andra allergier. Under Anmälda, fliken Domare, syns antal per lunch och vilka som har allergier. Domarfilen har kolumnerna Lunch och Allergier och ett eget blad Lunch att beställa från.

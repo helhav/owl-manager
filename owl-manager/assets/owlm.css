@@ -212,3 +212,12 @@
 	.owlm-official.owlm-lifter--compact { display: block; }
 }
 .owlm .owlm-grid--judge select { padding-right: 1.6rem; text-overflow: ellipsis; }
+
+/* Hämta PB */
+.owlm-pbfetch { margin-top: .15rem; font-size: .85rem; }
+.owlm-pbfetch small { color: var(--owlm-muted); }
+.owlm-pb-all { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: 0 0 .8rem; }
+.owlm-pb-all small { color: var(--owlm-muted); }
+.owlm .owlm-filled { background: #eef6ee; border-color: var(--owlm-ok); }
+.owlm-suggest { margin: .2rem 0 .1rem; padding: .35rem .55rem; font-size: .85rem; background: #f1f6fd; border-radius: 6px; }
+.owlm-suggest .owlm-link { padding: 0 .2rem; }

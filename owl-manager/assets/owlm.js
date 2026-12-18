@@ -304,6 +304,102 @@
 		}
 	}
 
+	/* Tävlings-PB från STF:s resultatportal */
+	function rowVal(row, sel) {
+		var el = row.querySelector(sel);
+		return el ? el.value.trim() : '';
+	}
+	var MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+	function niceDate(iso) {
+		var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+		return m ? parseInt(m[3], 10) + ' ' + MONTHS[parseInt(m[2], 10) - 1] + ' ' + m[1] : (iso || '');
+	}
+	function showSuggest(row, last) {
+		var box = row.querySelector('[data-owlm-suggest]');
+		if (!box) {
+			return;
+		}
+		box.innerHTML = '';
+		if (!last || (!last.snatch && !last.cj)) {
+			box.hidden = true;
+			return;
+		}
+		var p = document.createElement('span');
+		var parts = [];
+		if (last.snatch) { parts.push(last.snatch + ' i ryck'); }
+		if (last.cj) { parts.push(last.cj + ' i stöt'); }
+		p.textContent = 'Senast: ' + last.name + ', ' + niceDate(last.date) + '. Öppnade på ' + parts.join(' och ') + '.';
+		box.appendChild(p);
+		var sn = row.querySelector('[data-owlm-sn]');
+		var cj = row.querySelector('[data-owlm-cj]');
+		if (sn && cj && !sn.disabled) {
+			var use = document.createElement('button');
+			use.type = 'button';
+			use.className = 'owlm-link';
+			use.textContent = 'Använd';
+			use.addEventListener('click', function () {
+				if (last.snatch) { sn.value = last.snatch; }
+				if (last.cj) { cj.value = last.cj; }
+				sn.dispatchEvent(new Event('input', { bubbles: true }));
+				cj.dispatchEvent(new Event('input', { bubbles: true }));
+				use.remove();
+			});
+			box.appendChild(document.createTextNode(' '));
+			box.appendChild(use);
+		}
+		box.hidden = false;
+	}
+	function fetchPb(row) {
+		var msg = row.querySelector('[data-owlm-pb-msg]');
+		var first = rowVal(row, '[data-owlm-first]');
+		var last = rowVal(row, '[data-owlm-last]');
+		if (!cfg.pbUrl || (!first && !last)) {
+			return Promise.resolve('skip');
+		}
+		if (msg) {
+			msg.textContent = 'Hämtar...';
+		}
+		var url = cfg.pbUrl + (cfg.pbUrl.indexOf('?') === -1 ? '?' : '&') +
+			'license=' + encodeURIComponent(rowVal(row, '[data-owlm-license]')) +
+			'&first=' + encodeURIComponent(first) + '&last=' + encodeURIComponent(last) +
+			'&birth=' + encodeURIComponent(rowVal(row, '[data-owlm-birth]'));
+		return fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } })
+			.then(function (r) { return r.ok ? r.json() : null; })
+			.then(function (d) {
+				if (!d || d.error) {
+					if (msg) { msg.textContent = d && d.error ? d.error : 'Det gick inte att hämta just nu.'; }
+					return 'error';
+				}
+				if (!d.found) {
+					if (msg) { msg.textContent = 'Inga tidigare resultat hittades.'; }
+					return 'none';
+				}
+				showSuggest(row, d.last);
+				var changed = 0;
+				[['pb_snatch', d.snatch], ['pb_cj', d.cj], ['pb_total', d.total]].forEach(function (p) {
+					var el = row.querySelector('input[name$="[' + p[0] + ']"]');
+					if (el && p[1] && (!el.value || parseInt(el.value, 10) < p[1])) {
+						el.value = p[1];
+						el.classList.add('owlm-filled');
+						changed++;
+					}
+				});
+				var det = row.querySelector('details.owlm-pb');
+				if (changed && det) {
+					det.open = true;
+				}
+				if (msg) {
+					var where = d.total_at ? ' Bästa total ' + d.total + ' kg, ' + d.total_at + '.' : '';
+					msg.textContent = (changed ? 'Ifyllt.' : 'Redan ifyllt.') + where;
+				}
+				return changed ? 'changed' : 'same';
+			})
+			.catch(function () {
+				if (msg) { msg.textContent = 'Det gick inte att hämta just nu.'; }
+				return 'error';
+			});
+	}
+
 	/* Fråga om en lyftare som finns i domarregistret ska döma */
 	function showSlot(row, show) {
 		row.querySelectorAll('[data-owlm-slot]').forEach(function (el) {
@@ -400,6 +496,9 @@
 		row.querySelector('[data-owlm-search]').remove();
 		lookup(row, lic);
 		judgeCheck(row, h.club);
+		if (row.querySelector('[data-owlm-suggest]')) {
+			fetchPb(row);
+		}
 		var sn = row.querySelector('[data-owlm-sn]');
 		if (sn) {
 			sn.focus();
@@ -484,6 +583,30 @@
 			addRow(list, tpl, '[data-owlm-search-q],[data-owlm-license]');
 		} else if (e.target.closest('[data-owlm-add-official]')) {
 			addRow(officials, officialTpl, '[data-owlm-search-q],input:not([type=hidden])');
+		} else if (e.target.closest('[data-owlm-pb]')) {
+			fetchPb(e.target.closest('li'));
+		} else if (e.target.closest('[data-owlm-pb-all]')) {
+			var btn = e.target.closest('[data-owlm-pb-all]');
+			var allMsg = form.querySelector('[data-owlm-pb-all-msg]');
+			var rows = Array.prototype.slice.call(list.querySelectorAll('[data-owlm-lifter]'));
+			var counts = { changed: 0, same: 0, none: 0, error: 0 };
+			btn.disabled = true;
+			rows.reduce(function (p, row) {
+				return p.then(function () {
+					return fetchPb(row).then(function (res) {
+						if (counts[res] !== undefined) { counts[res]++; }
+					});
+				});
+			}, Promise.resolve()).then(function () {
+				btn.disabled = false;
+				if (allMsg) {
+					allMsg.textContent = counts.changed + ' lyftare fick PB ifyllt.' +
+						(counts.same ? ' ' + counts.same + ' hade redan aktuellt PB.' : '') +
+						(counts.none ? ' ' + counts.none + ' saknar tidigare resultat.' : '') +
+						(counts.error ? ' Portalen svarade inte för ' + counts.error + '.' : '') +
+						' Tryck Spara för att spara.';
+				}
+			});
 		} else if (e.target.closest('[data-owlm-more-toggle]')) {
 			var tg = e.target.closest('[data-owlm-more-toggle]');
 			var more = tg.closest('li').querySelector('[data-owlm-more]');
