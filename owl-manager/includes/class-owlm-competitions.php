@@ -29,12 +29,13 @@ class OWLM_Competitions {
 		'officials'   => '1',
 		'whatsapp'    => '',
 		'lunch'       => '1',
+		'show_entries' => '1',
 		'lunch_options'   => OWLM_Data::DEFAULT_LUNCH,
 		'allergy_options' => OWLM_Data::DEFAULT_ALLERGIES,
 	);
 
 	/** Fält som följer med i en mall per tävlingstyp. Datum och status är unika per tävling. */
-	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'judge_discount', 'officials', 'whatsapp', 'team_types', 'lunch', 'lunch_options', 'allergy_options' );
+	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'judge_discount', 'officials', 'whatsapp', 'team_types', 'show_entries', 'lunch', 'lunch_options', 'allergy_options' );
 
 	const TEMPLATE_OPTION = 'owlm_kind_templates';
 
@@ -277,6 +278,11 @@ class OWLM_Competitions {
 				<td><label><input type="checkbox" name="owlm[officials]" value="1" <?php checked( $c['officials'], '1' ); ?>> Låt föreningen anmäla domare (kostnadsfritt)</label></td>
 			</tr>
 			<tr>
+				<th>Översikt över anmälda</th>
+				<td><label><input type="checkbox" name="owlm[show_entries]" value="1" <?php checked( $c['show_entries'], '1' ); ?>> Föreningar som har anmält ser alla anmälda lyftare med namn, förening, startvikter och tävlings-PB</label>
+				<p class="description">Födelseår och kontaktuppgifter visas inte.</p></td>
+			</tr>
+			<tr>
 				<th>Lunch till domarna</th>
 				<td>
 					<label><input type="checkbox" name="owlm[lunch]" value="1" <?php checked( $c['lunch'], '1' ); ?>> Fråga domarna om lunch och allergier</label>
@@ -370,6 +376,7 @@ class OWLM_Competitions {
 			'officials'   => empty( $in['officials'] ) ? '0' : '1',
 			'whatsapp'    => esc_url_raw( $in['whatsapp'] ?? '' ),
 			'lunch'       => empty( $in['lunch'] ) ? '0' : '1',
+			'show_entries' => empty( $in['show_entries'] ) ? '0' : '1',
 			'lunch_options'   => self::clean_lines( $in['lunch_options'] ?? '' ),
 			'allergy_options' => self::clean_lines( $in['allergy_options'] ?? '' ),
 		);

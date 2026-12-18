@@ -221,3 +221,18 @@
 .owlm .owlm-filled { background: #eef6ee; border-color: var(--owlm-ok); }
 .owlm-suggest { margin: .2rem 0 .1rem; padding: .35rem .55rem; font-size: .85rem; background: #f1f6fd; border-radius: 6px; }
 .owlm-suggest .owlm-link { padding: 0 .2rem; }
+
+/* Översikt över anmälda */
+.owlm-overview-link { margin: 0 0 1rem; }
+.owlm-overview-sum { font-size: 1.05rem; margin: 0 0 .6rem; }
+.owlm-clubcount { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .3rem .9rem; }
+.owlm-clubcount li { display: flex; justify-content: space-between; gap: .5rem; padding: .35rem .6rem; background: var(--owlm-bg); border-radius: 6px; font-size: .92rem; }
+.owlm-overview h3 { margin: 1.2rem 0 .5rem; }
+.owlm-overview h3 small { font-weight: 400; color: var(--owlm-muted); }
+.owlm-tablewrap { overflow-x: auto; }
+.owlm-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.owlm-table th { text-align: left; font-size: .78rem; color: var(--owlm-muted); font-weight: 600; padding: .35rem .4rem; border-bottom: 1px solid var(--owlm-border); white-space: nowrap; }
+.owlm-table td { padding: .45rem .4rem; border-bottom: 1px solid var(--owlm-border); vertical-align: top; }
+.owlm-table td:nth-child(n+2), .owlm-table th:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.owlm-table td small { color: var(--owlm-muted); }
+.owlm-table .owlm-pbcell { color: var(--owlm-muted); font-size: .82rem; }

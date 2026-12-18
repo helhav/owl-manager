@@ -17,6 +17,7 @@ class OWLM_Frontend {
 	const QUERY_ARG  = 'owlm_tavling';
 	const MY_ARG     = 'owlm_mina';
 	const PREVIEW_ARG = 'owlm_preview';
+	const OVERVIEW_ARG = 'owlm_anmalda';
 
 	/** Sant när en administratör förhandsgranskar en tävling. */
 	private static $preview = false;
@@ -97,6 +98,9 @@ class OWLM_Frontend {
 		$id = isset( $_GET[ self::QUERY_ARG ] ) ? absint( $_GET[ self::QUERY_ARG ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( $id ) {
 			$c = OWLM_Competitions::get( $id );
+			if ( $c && isset( $_GET[ self::OVERVIEW_ARG ] ) && ( self::can_preview() || OWLM_Competitions::is_visible( $c ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				return self::render_overview( $c );
+			}
 			if ( $c && self::can_preview() ) {
 				return self::render_preview( $c );
 			}
@@ -183,6 +187,9 @@ class OWLM_Frontend {
 					esc_url( self::form_url( $c['id'] ) ),
 					OWLM_Competitions::is_open( $c ) ? 'Visa och ändra' : 'Visa anmälan'
 				);
+				if ( self::can_see_overview( $c, $user_id ) ) {
+					printf( ' <a class="owlm-btn" href="%s">Se alla anmälda</a>', esc_url( self::overview_url( $c['id'] ) ) );
+				}
 				echo '</li>';
 			}
 			echo '</ul>';
@@ -375,6 +382,10 @@ class OWLM_Frontend {
 			<?php self::render_messages( $flash ); ?>
 
 			<?php self::render_whatsapp( OWLM_Competitions::whatsapp_url( $c ) ); ?>
+
+			<?php if ( $entry && self::can_see_overview( $c, $user_id ) ) : ?>
+				<p class="owlm-overview-link"><a class="owlm-btn" href="<?php echo esc_url( self::overview_url( $c['id'] ) ); ?>">Se alla anmälda</a></p>
+			<?php endif; ?>
 
 			<?php if ( ! $open ) : ?>
 				<p class="owlm-notice">Anmälan är stängd för ändringar. Kontakta arrangören om något behöver rättas.</p>
@@ -1078,6 +1089,115 @@ class OWLM_Frontend {
 	public static function list_url() {
 		$page = (int) get_option( 'owlm_page_id' );
 		return $page ? get_permalink( $page ) : home_url( '/' );
+	}
+
+	public static function overview_url( $competition_id ) {
+		return add_query_arg( self::OVERVIEW_ARG, 1, self::form_url( $competition_id ) );
+	}
+
+	/**
+	 * Översikten är till för föreningar som själva har anmält. Arrangören ser den alltid.
+	 */
+	public static function can_see_overview( array $c, $user_id ) {
+		if ( ! $user_id ) {
+			return false;
+		}
+		if ( user_can( $user_id, 'edit_others_posts' ) ) {
+			return true;
+		}
+		return '1' === (string) $c['show_entries'] && (bool) OWLM_Registrations::get_entry( $c['id'], $user_id );
+	}
+
+	/**
+	 * Alla anmälda: antal per förening och lyftare med startvikter och tävlings-PB.
+	 */
+	private static function render_overview( array $c ) {
+		if ( ! is_user_logged_in() ) {
+			return self::login_prompt( self::overview_url( $c['id'] ), 'Logga in med föreningens konto för att se vilka som är anmälda.' );
+		}
+		self::enqueue();
+		$back = '<p><a href="' . esc_url( self::form_url( $c['id'] ) ) . '" class="owlm-back">← Till anmälan</a></p>';
+		if ( ! self::can_see_overview( $c, get_current_user_id() ) ) {
+			return '<div class="owlm">' . $back . '<p class="owlm-notice">Översikten visas för föreningar som har anmält lyftare till tävlingen.</p></div>';
+		}
+		$entries = array();
+		foreach ( OWLM_Registrations::entries_for_competition( $c['id'] ) as $e ) {
+			$entries[ (int) $e->id ] = $e;
+		}
+		$rows  = array();
+		$clubs = array();
+		foreach ( OWLM_Registrations::lifters_for_competition( $c['id'] ) as $l ) {
+			$club = '' !== (string) $l->club ? $l->club : ( isset( $entries[ (int) $l->entry_id ] ) ? $entries[ (int) $l->entry_id ]->club : '' );
+			$club = OWLM_Data::nice_name( OWLM_Data::canonical_club( $club ) );
+			$rows[] = array(
+				'name'   => trim( $l->first_name . ' ' . $l->last_name ),
+				'club'   => $club,
+				'gender' => 'F' === $l->gender ? 'F' : 'M',
+				'sn'     => (int) $l->snatch_decl,
+				'cj'     => (int) $l->cj_decl,
+				'total'  => (int) $l->snatch_decl + (int) $l->cj_decl,
+				'pb'     => array( (int) $l->pb_snatch, (int) $l->pb_cj, (int) $l->pb_total ),
+				'ooc'    => (bool) $l->out_of_competition,
+			);
+			$clubs[ $club ] = ( $clubs[ $club ] ?? 0 ) + 1;
+		}
+		ksort( $clubs, SORT_LOCALE_STRING );
+		usort(
+			$rows,
+			static function ( $a, $b ) {
+				return $b['total'] <=> $a['total'] ?: strcmp( $a['name'], $b['name'] );
+			}
+		);
+		ob_start();
+		echo '<div class="owlm owlm-overview">';
+		echo $back; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escapad ovan.
+		printf( '<header class="owlm-head"><h2>Anmälda till %s</h2><p class="owlm-meta">%s</p></header>', esc_html( $c['title'] ), esc_html( self::date_place( $c ) ) );
+		if ( ! $rows ) {
+			echo '<p class="owlm-empty">Inga lyftare är anmälda än.</p></div>';
+			return ob_get_clean();
+		}
+		printf( '<p class="owlm-overview-sum"><strong>%d</strong> lyftare från <strong>%d</strong> föreningar</p>', count( $rows ), count( $clubs ) );
+		echo '<ul class="owlm-clubcount">';
+		foreach ( $clubs as $club => $n ) {
+			printf( '<li><span>%s</span><strong>%d</strong></li>', esc_html( '' !== $club ? $club : 'Okänd förening' ), (int) $n );
+		}
+		echo '</ul>';
+		foreach ( array( 'F' => 'Kvinnor', 'M' => 'Män' ) as $g => $label ) {
+			$list = array_values(
+				array_filter(
+					$rows,
+					static function ( $r ) use ( $g ) {
+						return $r['gender'] === $g;
+					}
+				)
+			);
+			if ( ! $list ) {
+				continue;
+			}
+			printf( '<h3>%s <small>%d</small></h3>', esc_html( $label ), count( $list ) );
+			echo '<div class="owlm-tablewrap"><table class="owlm-table"><thead><tr><th>Namn</th><th>Ryck</th><th>Stöt</th><th>Total</th><th>PB <small>ryck/stöt/total</small></th></tr></thead><tbody>';
+			foreach ( $list as $r ) {
+				$pb = array_map(
+					static function ( $v ) {
+						return $v ? (string) $v : '–';
+					},
+					$r['pb']
+				);
+				printf(
+					'<tr><td><strong>%s</strong>%s<br><small>%s</small></td><td>%s</td><td>%s</td><td><strong>%s</strong></td><td class="owlm-pbcell">%s</td></tr>',
+					esc_html( $r['name'] ),
+					$r['ooc'] ? ' <span class="owlm-badge">Utom tävlan</span>' : '',
+					esc_html( $r['club'] ),
+					$r['sn'] ? (int) $r['sn'] : '–',
+					$r['cj'] ? (int) $r['cj'] : '–',
+					$r['sn'] && $r['cj'] ? (int) $r['total'] : '–',
+					array_filter( $r['pb'] ) ? esc_html( implode( ' / ', $pb ) ) : '–'
+				);
+			}
+			echo '</tbody></table></div>';
+		}
+		echo '</div>';
+		return ob_get_clean();
 	}
 
 	public static function form_url( $competition_id ) {

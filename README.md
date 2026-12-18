@@ -79,6 +79,10 @@ Körschemat följer valet. Förmiddag är grupper som startar före ett klocksla
 
 PB i ryck, stöt och total hämtas från STF:s resultatportal (tavling.tyngdlyftning.com) med knappen Hämta PB och senaste startvikter, per lyftare eller för alla. Lyftaren hittas på licensnummer, annars på namn och födelseår. Ett lägre PB i anmälan skrivs över, ett högre lämnas. Under startvikterna visas öppningsförsöken från lyftarens senaste tävling, med namn och datum, och Använd fyller i dem. Under Anmälda finns knappen Hämta tävlings-PB från resultatportalen för hela tävlingen. Portalens adress går att ändra under Inställningar. Svaren sparas några timmar och senaste lyftarlistan finns kvar om portalen inte svarar.
 
+## Översikt över anmälda
+
+Föreningar som har anmält till en tävling ser alla anmälda via Se alla anmälda: antal per förening och lyftarna per kön, sorterade på anmäld total, med startvikter och tävlings-PB. Födelseår och kontaktuppgifter visas inte. Stängs av per tävling under Översikt över anmälda.
+
 ## Lunch till domarna
 
 Domare och lyftare som dömer väljer lunch och kryssar i allergier när föreningen anmäler dem. Lunchalternativen och allergierna ställer du in per tävling under Lunch till domarna, ett alternativ per rad. Standard är Kyckling, Lax, Vegetariskt och Veganskt, med Gluten och Laktos att kryssa i. Det finns också en ruta för andra allergier. Under Anmälda, fliken Domare, syns antal per lunch och vilka som har allergier. Domarfilen har kolumnerna Lunch och Allergier och ett eget blad Lunch att beställa från.
