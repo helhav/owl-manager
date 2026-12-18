@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 class OWLM_Install {
 
-	const DB_VERSION = '8';
+	const DB_VERSION = '9';
 
 	public static function tables() {
 		global $wpdb;
@@ -96,6 +96,8 @@ class OWLM_Install {
 				coach varchar(191) NOT NULL DEFAULT '',
 				judge_nr varchar(32) NOT NULL DEFAULT '',
 				judge_slot varchar(8) NOT NULL DEFAULT 'day',
+				judge_lunch varchar(64) NOT NULL DEFAULT '',
+				judge_allergies varchar(255) NOT NULL DEFAULT '',
 				instagram varchar(64) NOT NULL DEFAULT '',
 				song varchar(255) NOT NULL DEFAULT '',
 				session_id bigint(20) unsigned NULL,
@@ -137,6 +139,8 @@ class OWLM_Install {
 				phone varchar(64) NOT NULL DEFAULT '',
 				availability varchar(255) NOT NULL DEFAULT '',
 				slot varchar(8) NOT NULL DEFAULT 'day',
+				lunch varchar(64) NOT NULL DEFAULT '',
+				allergies varchar(255) NOT NULL DEFAULT '',
 				sort_order int(11) NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,

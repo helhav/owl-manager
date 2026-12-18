@@ -113,6 +113,79 @@ class OWLM_Data {
 		return apply_filters( 'owlm_weight_classes', $out, $gender, $youth );
 	}
 
+	/** Standardval för domarlunch och allergier. Ändras per tävling. */
+	const DEFAULT_LUNCH     = "Kyckling\nLax\nVegetariskt\nVeganskt";
+	const DEFAULT_ALLERGIES = "Gluten\nLaktos";
+
+	/**
+	 * Tävlingens inställning för lunch till domarna.
+	 *
+	 * @return array{ask: bool, options: string[], allergies: string[]}
+	 */
+	public static function lunch_config( array $c ) {
+		return array(
+			'ask'       => '1' === (string) ( $c['lunch'] ?? '1' ),
+			'options'   => self::lines( $c['lunch_options'] ?? self::DEFAULT_LUNCH ),
+			'allergies' => self::lines( $c['allergy_options'] ?? self::DEFAULT_ALLERGIES ),
+		);
+	}
+
+	/**
+	 * Lunchval och allergier från ett formulär. Kryssade allergier och fritext blir en sträng.
+	 *
+	 * @param array  $r      Formulärrad.
+	 * @param string $prefix Fältprefix, t.ex. judge_ för lyftare som dömer.
+	 * @return array{0: string, 1: string} lunch, allergier.
+	 */
+	public static function clean_diet( array $r, $prefix = '' ) {
+		$lunch = mb_substr( sanitize_text_field( (string) ( $r[ $prefix . 'lunch' ] ?? '' ) ), 0, 64 );
+		if ( isset( $r[ $prefix . 'allergy' ] ) || isset( $r[ $prefix . 'allergy_other' ] ) ) {
+			$items   = is_array( $r[ $prefix . 'allergy' ] ?? null ) ? $r[ $prefix . 'allergy' ] : array();
+			$items[] = (string) ( $r[ $prefix . 'allergy_other' ] ?? '' );
+		} else {
+			$items = array( (string) ( $r[ $prefix . 'allergies' ] ?? '' ) );
+		}
+		return array( $lunch, self::join_allergies( $items ) );
+	}
+
+	/**
+	 * Slår ihop allergier till en kommaseparerad sträng utan dubbletter.
+	 */
+	public static function join_allergies( array $items ) {
+		$out = array();
+		foreach ( $items as $item ) {
+			foreach ( explode( ',', sanitize_text_field( (string) $item ) ) as $part ) {
+				$part = trim( $part );
+				if ( '' !== $part && ! isset( $out[ mb_strtolower( $part ) ] ) ) {
+					$out[ mb_strtolower( $part ) ] = $part;
+				}
+			}
+		}
+		return mb_substr( implode( ', ', $out ), 0, 255 );
+	}
+
+	/**
+	 * Delar sparade allergier i kryssade val och övrig fritext.
+	 *
+	 * @return array{0: string[], 1: string} valda alternativ, övrigt.
+	 */
+	public static function split_allergies( $saved, array $options ) {
+		$picked = array();
+		$other  = array();
+		$lower  = array();
+		foreach ( $options as $opt ) {
+			$lower[ mb_strtolower( $opt ) ] = $opt;
+		}
+		foreach ( array_filter( array_map( 'trim', explode( ',', (string) $saved ) ), 'strlen' ) as $part ) {
+			if ( isset( $lower[ mb_strtolower( $part ) ] ) ) {
+				$picked[] = $lower[ mb_strtolower( $part ) ];
+			} else {
+				$other[] = $part;
+			}
+		}
+		return array( $picked, implode( ', ', $other ) );
+	}
+
 	/**
 	 * Delar text i rader och tar bort tomma.
 	 */

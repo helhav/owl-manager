@@ -310,6 +310,15 @@ check( 'ENGDAHL Emma K2-231' === ( $s1['officials']['marshal2'] ?? '' ) && 'HAGM
 check( array( 'M1' => array( 'Nordic AK' => 2 ), 'F1' => array( 'Spårvägens TLK' => 1 ) ) === $imp['loaders'], 'klovare per grupp och förening' );
 check( 'kim@example.test' === ( $imp['contacts']['Hägersten TLK']['email'] ?? '' ), 'kontaktpersoner per förening' );
 
+echo "Lunch och allergier för domare\n";
+$cfg = OWLM_Data::lunch_config( array() );
+check( $cfg['ask'] && array( 'Kyckling', 'Lax', 'Vegetariskt', 'Veganskt' ) === $cfg['options'] && array( 'Gluten', 'Laktos' ) === $cfg['allergies'], 'standardval för lunch och allergier' );
+check( array( 'Pasta', 'Soppa' ) === OWLM_Data::lunch_config( array( 'lunch_options' => "Pasta\n\n Soppa " ) )['options'], 'egna lunchval per tävling' );
+check( ! OWLM_Data::lunch_config( array( 'lunch' => '0' ) )['ask'], 'lunchfrågan kan stängas av' );
+check( array( 'Lax', 'Gluten, nötter' ) === OWLM_Data::clean_diet( array( 'lunch' => 'Lax', 'allergy' => array( 'Gluten', '' ), 'allergy_other' => 'nötter, gluten' ) ), 'kryss och fritext slås ihop utan dubbletter' );
+check( array( '', 'Laktos' ) === OWLM_Data::clean_diet( array( 'judge_allergies' => 'Laktos' ), 'judge_' ), 'allergier som en textrad' );
+check( array( array( 'Gluten' ), 'Nötter' ) === OWLM_Data::split_allergies( 'gluten, Nötter', array( 'Gluten', 'Laktos' ) ), 'sparade allergier delas i kryss och övrigt' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

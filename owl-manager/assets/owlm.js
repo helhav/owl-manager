@@ -306,10 +306,9 @@
 
 	/* Fråga om en lyftare som finns i domarregistret ska döma */
 	function showSlot(row, show) {
-		var slot = row.querySelector('[data-owlm-slot]');
-		if (slot) {
-			slot.hidden = !show;
-		}
+		row.querySelectorAll('[data-owlm-slot]').forEach(function (el) {
+			el.hidden = !show;
+		});
 	}
 	function judgeCheck(row, clubHint) {
 		var box = row.querySelector('[data-owlm-judgeq]');

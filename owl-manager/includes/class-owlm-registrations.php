@@ -212,6 +212,7 @@ class OWLM_Registrations {
 				$errs[] = 'Domarnumret finns inte i domarregistret.';
 			}
 
+			$diet    = OWLM_Data::clean_diet( $r, 'judge_' );
 			$clean[] = array(
 				'id'                 => absint( $r['id'] ?? 0 ),
 				'license'            => $license,
@@ -231,6 +232,8 @@ class OWLM_Registrations {
 				'coach'              => sanitize_text_field( $r['coach'] ?? '' ),
 				'judge_nr'           => $judge_nr,
 				'judge_slot'         => OWLM_Schedule::clean_slot( $r['judge_slot'] ?? '' ),
+				'judge_lunch'        => $judge_nr ? $diet[0] : '',
+				'judge_allergies'    => $judge_nr ? $diet[1] : '',
 				'instagram'          => self::instagram( $r['instagram'] ?? '' ),
 				'song'               => mb_substr( sanitize_text_field( $r['song'] ?? '' ), 0, 255 ),
 				'district'           => $found && ! empty( $found->district ) ? OWLM_Data::district_name( $found->district ) : '',
@@ -278,6 +281,45 @@ class OWLM_Registrations {
 	}
 
 	/**
+	 * Lunch och allergier för alla som dömer: anmälda domare och lyftare med domarnummer.
+	 *
+	 * @param array      $c         Tävlingen.
+	 * @param array|null $officials Domare, hämtas om de saknas.
+	 * @param array|null $lifters   Lyftare, hämtas om de saknas.
+	 * @return array{people: array, counts: array<string,int>, allergies: array}
+	 */
+	public static function lunch_summary( array $c, $officials = null, $lifters = null ) {
+		$officials = null === $officials ? self::officials_for_competition( $c['id'] ) : $officials;
+		$lifters   = null === $lifters ? self::lifters_for_competition( $c['id'] ) : $lifters;
+		$counts    = array_fill_keys( OWLM_Data::lunch_config( $c )['options'], 0 );
+		$people    = array();
+		foreach ( $officials as $o ) {
+			$people[] = array( 'name' => trim( $o->first_name . ' ' . $o->last_name ), 'club' => $o->club, 'lunch' => (string) ( $o->lunch ?? '' ), 'allergies' => (string) ( $o->allergies ?? '' ), 'lifter' => false );
+		}
+		foreach ( $lifters as $l ) {
+			if ( $l->judge_nr ) {
+				$people[] = array( 'name' => trim( $l->first_name . ' ' . $l->last_name ), 'club' => $l->club, 'lunch' => (string) ( $l->judge_lunch ?? '' ), 'allergies' => (string) ( $l->judge_allergies ?? '' ), 'lifter' => true );
+			}
+		}
+		$allergies = array();
+		$missing   = 0;
+		foreach ( $people as $p ) {
+			if ( '' === $p['lunch'] ) {
+				++$missing;
+			} else {
+				$counts[ $p['lunch'] ] = ( $counts[ $p['lunch'] ] ?? 0 ) + 1;
+			}
+			if ( '' !== $p['allergies'] ) {
+				$allergies[] = $p;
+			}
+		}
+		if ( $missing ) {
+			$counts['Inget val'] = $missing;
+		}
+		return array( 'people' => $people, 'counts' => $counts, 'allergies' => $allergies );
+	}
+
+	/**
 	 * Validerar anmälda domare.
 	 *
 	 * @return array{0: array, 1: array} Rensade domare och felmeddelanden per rad.
@@ -306,6 +348,7 @@ class OWLM_Registrations {
 			if ( '' === $first || '' === $last ) {
 				$errs[] = 'Fyll i för- och efternamn.';
 			}
+			$diet    = OWLM_Data::clean_diet( $r );
 			$clean[] = array(
 				'id'           => absint( $r['id'] ?? 0 ),
 				'judge_nr'     => $found ? $found->judge_nr : $nr,
@@ -317,6 +360,8 @@ class OWLM_Registrations {
 				'phone'        => sanitize_text_field( $r['phone'] ?? '' ),
 				'slot'         => OWLM_Schedule::clean_slot( $r['slot'] ?? '' ),
 				'availability' => sanitize_text_field( $r['availability'] ?? '' ),
+				'lunch'        => $diet[0],
+				'allergies'    => $diet[1],
 			);
 			if ( $errs ) {
 				$errors[ count( $clean ) ] = $errs;
@@ -385,8 +430,8 @@ class OWLM_Registrations {
 	/* Arrangörens ändringar, en rad i taget                               */
 	/* ------------------------------------------------------------------ */
 
-	const LIFTER_FIELDS   = array( 'license', 'license_status', 'first_name', 'last_name', 'birth_date', 'gender', 'club', 'district', 'weight_class', 'snatch_decl', 'cj_decl', 'pb_snatch', 'pb_cj', 'pb_total', 'out_of_competition', 'coach', 'judge_nr', 'judge_slot', 'instagram', 'song' );
-	const OFFICIAL_FIELDS = array( 'judge_nr', 'verified', 'first_name', 'last_name', 'level', 'email', 'phone', 'slot', 'availability' );
+	const LIFTER_FIELDS   = array( 'license', 'license_status', 'first_name', 'last_name', 'birth_date', 'gender', 'club', 'district', 'weight_class', 'snatch_decl', 'cj_decl', 'pb_snatch', 'pb_cj', 'pb_total', 'out_of_competition', 'coach', 'judge_nr', 'judge_slot', 'judge_lunch', 'judge_allergies', 'instagram', 'song' );
+	const OFFICIAL_FIELDS = array( 'judge_nr', 'verified', 'first_name', 'last_name', 'level', 'email', 'phone', 'slot', 'availability', 'lunch', 'allergies' );
 
 	public static function get_lifter( $id ) {
 		global $wpdb;

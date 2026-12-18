@@ -25,6 +25,9 @@ class OWLM_Frontend {
 	/** Klockslag som skiljer förmiddag från eftermiddag för tävlingen som visas. */
 	private static $midday = '12:00';
 
+	/** Tävlingens lunchinställning, se OWLM_Data::lunch_config(). */
+	private static $lunch = array( 'ask' => false, 'options' => array(), 'allergies' => array() );
+
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'add_endpoint' ) );
 		add_shortcode( 'owl_tavlingar', array( __CLASS__, 'shortcode_competitions' ) );
@@ -320,6 +323,7 @@ class OWLM_Frontend {
 		$user_id = get_current_user_id();
 		$entry   = OWLM_Registrations::get_entry( $c['id'], $user_id );
 		self::$midday = OWLM_Schedule::settings( $c['id'] )['midday'];
+		self::$lunch  = OWLM_Data::lunch_config( $c );
 		$open    = OWLM_Competitions::is_open( $c );
 		$flash   = self::take_flash();
 
@@ -550,6 +554,7 @@ class OWLM_Frontend {
 			</div>
 			<div class="owlm-judgeq" data-owlm-judgeq hidden></div>
 			<?php self::render_slot( $name( 'judge_slot' ), $v( 'judge_slot' ), $dis, '' === $v( 'judge_nr' ), 'Kan döma' ); ?>
+			<?php self::render_diet( $name, 'judge_', $v( 'judge_lunch' ), $v( 'judge_allergies' ), $dis, '' === $v( 'judge_nr' ) ); ?>
 			<details class="owlm-pb"<?php echo ( $v( 'instagram' ) || $v( 'song' ) ) ? ' open' : ''; ?>>
 				<summary>Presentation (frivilligt)</summary>
 				<div class="owlm-grid">
@@ -641,6 +646,7 @@ class OWLM_Frontend {
 			</div>
 			<?php self::render_slot( $name( 'slot' ), $v( 'slot' ), $dis, false, 'Kan döma' ); ?>
 			<label class="owlm-wide">Kommentar om tiden<input type="text" name="<?php echo esc_attr( $name( 'availability' ) ); ?>" value="<?php echo esc_attr( $v( 'availability' ) ); ?>" placeholder="T.ex. måste gå 15.00"<?php echo $dis; ?>></label>
+			<?php self::render_diet( $name, '', $v( 'lunch' ), $v( 'allergies' ), $dis, false ); ?>
 		</li>
 		<?php
 	}
@@ -657,6 +663,44 @@ class OWLM_Frontend {
 				<label><input type="radio" name="<?php echo esc_attr( $field ); ?>" value="<?php echo esc_attr( $key ); ?>" <?php checked( $value, $key ); ?><?php echo $dis; ?>> <?php echo esc_html( $label ); ?></label>
 			<?php endforeach; ?>
 		</fieldset>
+		<?php
+	}
+
+	/**
+	 * Lunchval och allergier för en domare. Alternativen ställs in per tävling.
+	 *
+	 * @param callable $name   Bygger fältnamn för raden.
+	 * @param string   $prefix judge_ för lyftare som dömer.
+	 */
+	private static function render_diet( $name, $prefix, $lunch, $allergies, $dis, $hidden ) {
+		$cfg = self::$lunch;
+		if ( ! $cfg['ask'] ) {
+			return;
+		}
+		$options = $cfg['options'];
+		if ( '' !== $lunch && ! in_array( $lunch, $options, true ) ) {
+			$options[] = $lunch;
+		}
+		list( $picked, $other ) = OWLM_Data::split_allergies( $allergies, $cfg['allergies'] );
+		?>
+		<div class="owlm-diet" data-owlm-slot<?php echo $hidden ? ' hidden' : ''; ?>>
+			<?php if ( $options ) : ?>
+				<fieldset class="owlm-slot">
+					<legend>Lunch <small>(vi bjuder domarna på lunch)</small></legend>
+					<?php foreach ( $options as $opt ) : ?>
+						<label><input type="radio" name="<?php echo esc_attr( $name( $prefix . 'lunch' ) ); ?>" value="<?php echo esc_attr( $opt ); ?>" <?php checked( $lunch, $opt ); ?><?php echo $dis; ?>> <?php echo esc_html( $opt ); ?></label>
+					<?php endforeach; ?>
+				</fieldset>
+			<?php endif; ?>
+			<fieldset class="owlm-slot">
+				<legend>Allergier</legend>
+				<?php foreach ( $cfg['allergies'] as $opt ) : ?>
+					<label><input type="checkbox" name="<?php echo esc_attr( $name( $prefix . 'allergy' ) ); ?>[]" value="<?php echo esc_attr( $opt ); ?>" <?php checked( in_array( $opt, $picked, true ) ); ?><?php echo $dis; ?>> <?php echo esc_html( $opt ); ?></label>
+				<?php endforeach; ?>
+				<input type="hidden" name="<?php echo esc_attr( $name( $prefix . 'allergy' ) ); ?>[]" value="">
+			</fieldset>
+			<label class="owlm-wide">Annan allergi<input type="text" name="<?php echo esc_attr( $name( $prefix . 'allergy_other' ) ); ?>" value="<?php echo esc_attr( $other ); ?>" placeholder="T.ex. nötter"<?php echo $dis; ?>></label>
+		</div>
 		<?php
 	}
 

@@ -28,10 +28,13 @@ class OWLM_Competitions {
 		'judge_discount' => '0',
 		'officials'   => '1',
 		'whatsapp'    => '',
+		'lunch'       => '1',
+		'lunch_options'   => OWLM_Data::DEFAULT_LUNCH,
+		'allergy_options' => OWLM_Data::DEFAULT_ALLERGIES,
 	);
 
 	/** Fält som följer med i en mall per tävlingstyp. Datum och status är unika per tävling. */
-	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'judge_discount', 'officials', 'whatsapp', 'team_types' );
+	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'judge_discount', 'officials', 'whatsapp', 'team_types', 'lunch', 'lunch_options', 'allergy_options' );
 
 	const TEMPLATE_OPTION = 'owlm_kind_templates';
 
@@ -130,6 +133,13 @@ class OWLM_Competitions {
 		$c['judge_discount'] = (float) $c['judge_discount'];
 		$c['test']           = (bool) get_post_meta( $post->ID, '_owlm_test', true );
 		return $c;
+	}
+
+	/**
+	 * Rensar en textruta med ett alternativ per rad.
+	 */
+	private static function clean_lines( $raw ) {
+		return implode( "\n", array_map( 'sanitize_text_field', OWLM_Data::lines( $raw ) ) );
 	}
 
 	/**
@@ -267,6 +277,17 @@ class OWLM_Competitions {
 				<td><label><input type="checkbox" name="owlm[officials]" value="1" <?php checked( $c['officials'], '1' ); ?>> Låt föreningen anmäla domare (kostnadsfritt)</label></td>
 			</tr>
 			<tr>
+				<th>Lunch till domarna</th>
+				<td>
+					<label><input type="checkbox" name="owlm[lunch]" value="1" <?php checked( $c['lunch'], '1' ); ?>> Fråga domarna om lunch och allergier</label>
+					<p><label for="owlm_lunch_options">Lunchalternativ, ett per rad</label><br>
+					<textarea name="owlm[lunch_options]" id="owlm_lunch_options" rows="4" cols="30"><?php echo esc_textarea( $c['lunch_options'] ); ?></textarea></p>
+					<p><label for="owlm_allergy_options">Allergier att kryssa i, en per rad</label><br>
+					<textarea name="owlm[allergy_options]" id="owlm_allergy_options" rows="3" cols="30"><?php echo esc_textarea( $c['allergy_options'] ); ?></textarea></p>
+					<p class="description">Domaren väljer en lunch och kan kryssa i allergier eller skriva egna. Tom ruta ger standardvalen.</p>
+				</td>
+			</tr>
+			<tr>
 				<th><label for="owlm_whatsapp">Länk till WhatsApp-grupp</label></th>
 				<td>
 					<input type="url" class="regular-text" name="owlm[whatsapp]" id="owlm_whatsapp" value="<?php echo esc_attr( $c['whatsapp'] ); ?>" placeholder="https://chat.whatsapp.com/...">
@@ -348,6 +369,9 @@ class OWLM_Competitions {
 			'judge_discount' => (string) max( 0, (float) ( $in['judge_discount'] ?? 0 ) ),
 			'officials'   => empty( $in['officials'] ) ? '0' : '1',
 			'whatsapp'    => esc_url_raw( $in['whatsapp'] ?? '' ),
+			'lunch'       => empty( $in['lunch'] ) ? '0' : '1',
+			'lunch_options'   => self::clean_lines( $in['lunch_options'] ?? '' ),
+			'allergy_options' => self::clean_lines( $in['allergy_options'] ?? '' ),
 		);
 		foreach ( $clean as $key => $val ) {
 			update_post_meta( $post_id, '_owlm_' . $key, $val );

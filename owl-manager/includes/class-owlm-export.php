@@ -186,20 +186,42 @@ class OWLM_Export {
 
 	public static function download_officials() {
 		$c    = self::guard();
-		$rows = array( array( 'Förening', 'Förnamn', 'Efternamn', 'Domarnr', 'Kategori', 'I domarregistret', 'Lyfter också', 'E-post', 'Telefon', 'Kan döma', 'Kommentar' ) );
+		$rows = array( array( 'Förening', 'Förnamn', 'Efternamn', 'Domarnr', 'Kategori', 'I domarregistret', 'Lyfter också', 'E-post', 'Telefon', 'Kan döma', 'Kommentar', 'Lunch', 'Allergier' ) );
 		$slots = OWLM_Schedule::slots();
 		foreach ( OWLM_Registrations::officials_for_competition( $c['id'] ) as $o ) {
-			$rows[] = array( $o->club, $o->first_name, $o->last_name, $o->judge_nr, $o->level, $o->verified ? 'Ja' : 'Nej', 'Nej', $o->email, $o->phone, $slots[ OWLM_Schedule::clean_slot( $o->slot ?? 'day' ) ], $o->availability );
+			$rows[] = array( $o->club, $o->first_name, $o->last_name, $o->judge_nr, $o->level, $o->verified ? 'Ja' : 'Nej', 'Nej', $o->email, $o->phone, $slots[ OWLM_Schedule::clean_slot( $o->slot ?? 'day' ) ], $o->availability, (string) ( $o->lunch ?? '' ), (string) ( $o->allergies ?? '' ) );
 		}
 		foreach ( OWLM_Registrations::lifters_for_competition( $c['id'] ) as $l ) {
 			if ( $l->judge_nr ) {
 				$j      = OWLM_Judges::find( $l->judge_nr );
-				$rows[] = array( $l->club, $l->first_name, $l->last_name, $l->judge_nr, $j ? $j->level : '', $j ? 'Ja' : 'Nej', 'Ja', '', '', $slots[ OWLM_Schedule::clean_slot( $l->judge_slot ?? 'day' ) ], '' );
+				$rows[] = array( $l->club, $l->first_name, $l->last_name, $l->judge_nr, $j ? $j->level : '', $j ? 'Ja' : 'Nej', 'Ja', '', '', $slots[ OWLM_Schedule::clean_slot( $l->judge_slot ?? 'day' ) ], '', (string) ( $l->judge_lunch ?? '' ), (string) ( $l->judge_allergies ?? '' ) );
 			}
 		}
-		$tmp = wp_tempnam( 'owlm' );
-		OWLM_Xlsx::write( $tmp, 'Domare', $rows, array( 0 ) );
+		$tmp    = wp_tempnam( 'owlm' );
+		$sheets = array( array( 'title' => 'Domare', 'rows' => $rows, 'bold' => array( 0 ) ) );
+		if ( OWLM_Data::lunch_config( $c )['ask'] ) {
+			$sheets[] = array( 'title' => 'Lunch', 'rows' => self::lunch_rows( $c ), 'bold' => array( 0 ) );
+		}
+		OWLM_Xlsx::write_book( $tmp, $sheets );
 		self::send( $tmp, sanitize_file_name( 'Domare-' . $c['title'] . '.xlsx' ), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' );
+	}
+
+	/**
+	 * Lunchbeställning: antal per lunch och vilka som har allergier.
+	 */
+	public static function lunch_rows( array $c ) {
+		$sum  = OWLM_Registrations::lunch_summary( $c );
+		$rows = array( array( 'Lunch', 'Antal' ) );
+		foreach ( $sum['counts'] as $label => $n ) {
+			$rows[] = array( $label, $n );
+		}
+		$rows[] = array( 'Totalt', count( $sum['people'] ) );
+		$rows[] = array();
+		$rows[] = array( 'Allergier', 'Namn', 'Förening', 'Lunch' );
+		foreach ( $sum['allergies'] as $p ) {
+			$rows[] = array( $p['allergies'], $p['name'], $p['club'], $p['lunch'] );
+		}
+		return $rows;
 	}
 
 	/**

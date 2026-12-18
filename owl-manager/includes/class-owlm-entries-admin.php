@@ -256,7 +256,7 @@ class OWLM_Entries_Admin {
 				$note[] = 'Utom tävlan';
 			}
 			if ( $l->judge_nr ) {
-				$note[] = 'Domare ' . $l->judge_nr . ', ' . mb_strtolower( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $l->judge_slot ?? 'day' ) ] );
+				$note[] = 'Domare ' . $l->judge_nr . ', ' . mb_strtolower( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $l->judge_slot ?? 'day' ) ] ) . self::diet_text( $l->judge_lunch ?? '', $l->judge_allergies ?? '', ', ' );
 			}
 			$delete = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_admin_lifter&do=delete&competition=' . $c['id'] . '&id=' . $l->id . '&entry=' . $filter ), 'owlm_admin_' . $c['id'] );
 			$fetch  = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_admin_lifter&do=license&competition=' . $c['id'] . '&id=' . $l->id . '&entry=' . $filter ), 'owlm_admin_' . $c['id'] );
@@ -352,7 +352,8 @@ class OWLM_Entries_Admin {
 				<tr><th>Startvikter</th><td>Ryck <input type="number" name="snatch_decl" value="<?php echo esc_attr( $v( 'snatch_decl' ) ); ?>" min="0" max="499" style="width:80px"> Stöt <input type="number" name="cj_decl" value="<?php echo esc_attr( $v( 'cj_decl' ) ); ?>" min="0" max="499" style="width:80px"></td></tr>
 				<tr><th>Tävlings-PB</th><td>Ryck <input type="number" name="pb_snatch" value="<?php echo esc_attr( $v( 'pb_snatch' ) ); ?>" min="0" max="499" style="width:80px"> Stöt <input type="number" name="pb_cj" value="<?php echo esc_attr( $v( 'pb_cj' ) ); ?>" min="0" max="499" style="width:80px"> Total <input type="number" name="pb_total" value="<?php echo esc_attr( $v( 'pb_total' ) ); ?>" min="0" max="999" style="width:80px"></td></tr>
 				<tr><th>Coach</th><td><input type="text" name="coach" value="<?php echo esc_attr( $v( 'coach' ) ); ?>" class="regular-text"></td></tr>
-				<tr><th>Domarnummer</th><td><input type="text" name="judge_nr" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>"> <?php self::slot_select( 'judge_slot', $v( 'judge_slot' ) ); ?> <span class="description">Om lyftaren också dömer.</span></td></tr>
+				<tr><th>Domarnummer</th><td><input type="text" name="judge_nr" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>"> <?php self::slot_select( 'judge_slot', $v( 'judge_slot' ) ); ?> <span class="description">Om lyftaren också dömer.</span>
+					<?php self::diet_inputs( $c, 'judge_', $v( 'judge_lunch' ), $v( 'judge_allergies' ) ); ?></td></tr>
 				<tr><th>Övrigt</th><td><label><input type="checkbox" name="out_of_competition" value="1"<?php checked( $v( 'out_of_competition' ), '1' ); ?>> Utom tävlan</label><br>
 					Instagram <input type="text" name="instagram" value="<?php echo esc_attr( $v( 'instagram' ) ); ?>"> Låt <input type="text" name="song" value="<?php echo esc_attr( $v( 'song' ) ); ?>" class="regular-text"></td></tr>
 				<?php if ( ! $l ) : ?>
@@ -422,6 +423,8 @@ class OWLM_Entries_Admin {
 			'coach'              => sanitize_text_field( $raw['coach'] ?? '' ),
 			'judge_nr'           => OWLM_Judges::normalize( $raw['judge_nr'] ?? '' ),
 			'judge_slot'         => OWLM_Schedule::clean_slot( $raw['judge_slot'] ?? '' ),
+			'judge_lunch'        => OWLM_Data::clean_diet( $raw, 'judge_' )[0],
+			'judge_allergies'    => OWLM_Data::clean_diet( $raw, 'judge_' )[1],
 			'instagram'          => OWLM_Registrations::instagram( $raw['instagram'] ?? '' ),
 			'song'               => mb_substr( sanitize_text_field( $raw['song'] ?? '' ), 0, 255 ),
 		);
@@ -464,12 +467,12 @@ class OWLM_Entries_Admin {
 			echo '<p>Inga domare.</p>';
 			return;
 		}
-		echo '<table class="widefat striped"><thead><tr><th>Namn</th><th>Förening</th><th>Domarnummer</th><th>Nivå</th><th>E-post</th><th>Telefon</th><th>Kan döma</th></tr></thead><tbody>';
+		echo '<table class="widefat striped"><thead><tr><th>Namn</th><th>Förening</th><th>Domarnummer</th><th>Nivå</th><th>E-post</th><th>Telefon</th><th>Kan döma</th><th>Lunch</th></tr></thead><tbody>';
 		foreach ( $rows as $o ) {
 			$name   = trim( $o->first_name . ' ' . $o->last_name );
 			$delete = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_admin_official&do=delete&competition=' . $c['id'] . '&id=' . $o->id . '&entry=' . $filter ), 'owlm_admin_' . $c['id'] );
 			printf(
-				'<tr><td><strong><a href="%1$s">%2$s</a></strong><div class="row-actions"><a href="%1$s">Ändra</a> | <span class="trash"><a href="%3$s" onclick="return confirm(\'Ta bort %4$s som domare?\')">Ta bort</a></span></div></td><td>%5$s</td><td>%6$s %7$s</td><td>%8$s</td><td>%9$s</td><td>%10$s</td><td>%11$s</td></tr>',
+				'<tr><td><strong><a href="%1$s">%2$s</a></strong><div class="row-actions"><a href="%1$s">Ändra</a> | <span class="trash"><a href="%3$s" onclick="return confirm(\'Ta bort %4$s som domare?\')">Ta bort</a></span></div></td><td>%5$s</td><td>%6$s %7$s</td><td>%8$s</td><td>%9$s</td><td>%10$s</td><td>%11$s</td><td>%12$s</td></tr>',
 				esc_url( self::url( $c['id'], 'domare', array( 'edit' => $o->id, 'entry' => $filter ) ) ),
 				esc_html( $name ),
 				esc_url( $delete ),
@@ -480,10 +483,68 @@ class OWLM_Entries_Admin {
 				esc_html( $o->level ),
 				$o->email ? '<a href="mailto:' . esc_attr( $o->email ) . '">' . esc_html( $o->email ) . '</a>' : '',
 				esc_html( $o->phone ),
-				esc_html( trim( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $o->slot ?? 'day' ) ] . ( $o->availability ? '. ' . $o->availability : '' ) ) )
+				esc_html( trim( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $o->slot ?? 'day' ) ] . ( $o->availability ? '. ' . $o->availability : '' ) ) ),
+				esc_html( ltrim( self::diet_text( $o->lunch ?? '', $o->allergies ?? '', '' ), ', ' ) )
 			);
 		}
 		echo '</tbody></table>';
+		self::lunch_box( $c );
+	}
+
+	/**
+	 * Lunch och allergier som kort text, t.ex. ", Lax (gluten)".
+	 */
+	private static function diet_text( $lunch, $allergies, $sep ) {
+		if ( '' === (string) $lunch && '' === (string) $allergies ) {
+			return '';
+		}
+		$text = '' !== (string) $lunch ? (string) $lunch : 'Lunch ej vald';
+		if ( '' !== (string) $allergies ) {
+			$text .= ' (' . mb_strtolower( (string) $allergies ) . ')';
+		}
+		return $sep . $text;
+	}
+
+	/**
+	 * Lunchval och allergier i adminformulären.
+	 */
+	private static function diet_inputs( array $c, $prefix, $lunch, $allergies ) {
+		$cfg  = OWLM_Data::lunch_config( $c );
+		$list = 'owlm_lunch_' . ( $prefix ? $prefix : 'o' );
+		printf( '<div style="margin-top:6px">Lunch <input type="text" name="%1$slunch" value="%2$s" list="%3$s" size="14"> Allergier <input type="text" name="%1$sallergies" value="%4$s" class="regular-text" placeholder="%5$s"></div>', esc_attr( $prefix ), esc_attr( $lunch ), esc_attr( $list ), esc_attr( $allergies ), esc_attr( implode( ', ', $cfg['allergies'] ) ) );
+		printf( '<datalist id="%s">', esc_attr( $list ) );
+		foreach ( $cfg['options'] as $opt ) {
+			printf( '<option value="%s">', esc_attr( $opt ) );
+		}
+		echo '</datalist>';
+	}
+
+	/**
+	 * Sammanställning för lunchbeställningen under domarlistan.
+	 */
+	private static function lunch_box( array $c ) {
+		if ( ! OWLM_Data::lunch_config( $c )['ask'] ) {
+			return;
+		}
+		$sum = OWLM_Registrations::lunch_summary( $c );
+		if ( ! $sum['people'] ) {
+			return;
+		}
+		$parts = array();
+		foreach ( $sum['counts'] as $label => $n ) {
+			if ( $n ) {
+				$parts[] = esc_html( $label ) . ' <strong>' . (int) $n . '</strong>';
+			}
+		}
+		echo '<h3>Lunch</h3><p>' . implode( ' &nbsp;·&nbsp; ', $parts ) . ' &nbsp;·&nbsp; Totalt <strong>' . count( $sum['people'] ) . '</strong> <span class="description">(domare och lyftare som dömer)</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped ovan.
+		if ( $sum['allergies'] ) {
+			echo '<p><strong>Allergier:</strong> ';
+			$out = array();
+			foreach ( $sum['allergies'] as $p ) {
+				$out[] = esc_html( $p['name'] . ' (' . mb_strtolower( $p['allergies'] ) . ')' );
+			}
+			echo implode( ', ', $out ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
 	}
 
 	private static function slot_select( $field, $value ) {
@@ -521,6 +582,7 @@ class OWLM_Entries_Admin {
 				<tr><th>Namn</th><td><input type="text" name="first_name" id="owlm_j_first" value="<?php echo esc_attr( $v( 'first_name' ) ); ?>" placeholder="Förnamn" required> <input type="text" name="last_name" id="owlm_j_last" value="<?php echo esc_attr( $v( 'last_name' ) ); ?>" placeholder="Efternamn" required></td></tr>
 				<tr><th>Kontakt</th><td><input type="email" name="email" value="<?php echo esc_attr( $v( 'email' ) ); ?>" placeholder="E-post" class="regular-text"> <input type="tel" name="phone" value="<?php echo esc_attr( $v( 'phone' ) ); ?>" placeholder="Telefon"></td></tr>
 				<tr><th>Kan döma</th><td><?php self::slot_select( 'slot', $v( 'slot' ) ); ?> <input type="text" name="availability" value="<?php echo esc_attr( $v( 'availability' ) ); ?>" class="regular-text" placeholder="Kommentar, t.ex. måste gå 15.00"></td></tr>
+				<tr><th>Lunch</th><td><?php self::diet_inputs( $c, '', $v( 'lunch' ), $v( 'allergies' ) ); ?></td></tr>
 			</table>
 			<p><button class="button button-primary">Spara</button></p>
 		</form>
@@ -590,6 +652,8 @@ class OWLM_Entries_Admin {
 			'phone'        => sanitize_text_field( $raw['phone'] ?? '' ),
 			'slot'         => OWLM_Schedule::clean_slot( $raw['slot'] ?? '' ),
 			'availability' => sanitize_text_field( $raw['availability'] ?? '' ),
+			'lunch'        => OWLM_Data::clean_diet( $raw )[0],
+			'allergies'    => OWLM_Data::clean_diet( $raw )[1],
 		);
 		if ( $found && '' === $data['level'] ) {
 			$data['level'] = $found->level;

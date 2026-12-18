@@ -75,6 +75,10 @@ När en förening väljer en lyftare som finns i domarregistret, med samma namn 
 
 Körschemat följer valet. Förmiddag är grupper som startar före ett klockslag som ställs in per tävling, normalt 12.00. En domare som lyfter dömer aldrig sin egen grupp och normalt inte heller gruppen före eller efter. Det går att stänga av under körschemats inställningar.
 
+## Lunch till domarna
+
+Domare och lyftare som dömer väljer lunch och kryssar i allergier när föreningen anmäler dem. Lunchalternativen och allergierna ställer du in per tävling under Lunch till domarna, ett alternativ per rad. Standard är Kyckling, Lax, Vegetariskt och Veganskt, med Gluten och Laktos att kryssa i. Det finns också en ruta för andra allergier. Under Anmälda, fliken Domare, syns antal per lunch och vilka som har allergier. Domarfilen har kolumnerna Lunch och Allergier och ett eget blad Lunch att beställa från.
+
 ## Testläge och testtävlingar
 
 Under Owl → Testläge slår du på testläget. Då skickas inga mejl alls från sajten. De sparas i en logg på samma sida så att du ser vad föreningarna och domarna hade fått. En gul ruta i adminfältet visar att testläget är på.
