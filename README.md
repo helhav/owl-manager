@@ -79,7 +79,6 @@ Körschemat följer valet. Förmiddag är grupper som startar före ett klocksla
 
 Under Owl → Testläge slår du på testläget. Då skickas inga mejl alls från sajten. De sparas i en logg på samma sida så att du ser vad föreningarna och domarna hade fått. En gul ruta i adminfältet visar att testläget är på.
 
-På samma sida kan du skapa en testtävling från ett körschema i Excel. Lyftare, domare, grupper med tider och funktionärer, klovare och kontaktpersoner läses in. Bladen känns igen på sina rubriker, så både körschemat och OWLCMS-filer fungerar. Varje förening blir en egen anmälan och alla lyftare räknas som betalda. Testtävlingen syns bara för administratörer och tas bort med allt sitt data med en knapp.
 
 ## Genvägar och förhandsgranskning
 

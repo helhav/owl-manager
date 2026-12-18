@@ -114,21 +114,6 @@ class OWLM_Testmode {
 				</form>
 			</div>
 
-			<div class="card">
-				<h2>Skapa testtävling från körschema</h2>
-				<p>Ladda upp körschemat som Excel. I Google Sheets väljer du Arkiv → Ladda ned → Microsoft Excel (.xlsx). Lyftare, domare, grupper med tider och funktionärer och klovare läses in. Varje förening blir en egen anmälan och alla lyftare räknas som betalda.</p>
-				<p>Vill du ha riktiga kontaktpersoner lägger du till ett blad med kolumnerna Förening, Kontaktperson, E-post och Telefon. Annars får varje förening en låtsasadress som slutar på @example.test.</p>
-				<p>Testtävlingen syns bara för dig och andra administratörer. Föreningarna ser den inte.</p>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
-					<?php wp_nonce_field( 'owlm_test' ); ?>
-					<input type="hidden" name="action" value="owlm_test">
-					<input type="hidden" name="do" value="import">
-					<p><label>Namn på testtävlingen<br><input type="text" name="title" class="regular-text" placeholder="Tas från filnamnet om du lämnar tomt"></label></p>
-					<p><input type="file" name="file" accept=".xlsx" required></p>
-					<?php submit_button( 'Skapa testtävling', 'primary', 'submit', false ); ?>
-				</form>
-			</div>
-
 			<?php if ( $tests ) : ?>
 			<h2>Testtävlingar</h2>
 			<table class="widefat striped" style="max-width:900px">
