@@ -431,7 +431,7 @@ class OWLM_Frontend {
 					<ol class="owlm-lifters" data-owlm-officials>
 						<?php
 						foreach ( $officials as $i => $o ) {
-							self::render_official( $i, $o, $open );
+							self::render_official( $i, $o, $open, ! $posted && ! empty( $o['id'] ) );
 						}
 						?>
 					</ol>
@@ -534,6 +534,9 @@ class OWLM_Frontend {
 					<label>PB stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_cj' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_cj' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
 					<label>PB total<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_total' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_total' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
 				</div>
+				<?php if ( '' !== $v( 'judge_nr' ) ) : ?>
+					<?php self::render_judge_compact( $name, 'judge_slot', 'judge_', $v( 'judge_slot' ), $v( 'judge_lunch' ), $v( 'judge_allergies' ), $dis, 'Dömer ' . $v( 'judge_nr' ) ); ?>
+				<?php endif; ?>
 				<div class="owlm-more" data-owlm-more hidden>
 			<?php endif; ?>
 			<?php if ( $editable && '' === (string) $v( 'license' ) && '' === (string) $v( 'last_name' ) ) : ?>
@@ -586,8 +589,10 @@ class OWLM_Frontend {
 				<label>Domarnummer om lyftaren också dömer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off" data-owlm-judge<?php echo $dis; ?>></label>
 			</div>
 			<div class="owlm-judgeq" data-owlm-judgeq hidden></div>
-			<?php self::render_slot( $name( 'judge_slot' ), $v( 'judge_slot' ), $dis, '' === $v( 'judge_nr' ), 'Kan döma' ); ?>
-			<?php self::render_diet( $name, 'judge_', $v( 'judge_lunch' ), $v( 'judge_allergies' ), $dis, '' === $v( 'judge_nr' ) ); ?>
+			<?php if ( ! ( $compact && '' !== $v( 'judge_nr' ) ) ) : ?>
+				<?php self::render_slot( $name( 'judge_slot' ), $v( 'judge_slot' ), $dis, '' === $v( 'judge_nr' ), 'Kan döma' ); ?>
+				<?php self::render_diet( $name, 'judge_', $v( 'judge_lunch' ), $v( 'judge_allergies' ), $dis, '' === $v( 'judge_nr' ) ); ?>
+			<?php endif; ?>
 			<details class="owlm-pb"<?php echo ( $v( 'instagram' ) || $v( 'song' ) ) ? ' open' : ''; ?>>
 				<summary>Presentation (frivilligt)</summary>
 				<div class="owlm-grid">
@@ -675,7 +680,7 @@ class OWLM_Frontend {
 		<?php
 	}
 
-	private static function render_official( $i, array $o, $editable ) {
+	private static function render_official( $i, array $o, $editable, $compact = false ) {
 		$v    = static function ( $key ) use ( $o ) {
 			return isset( $o[ $key ] ) && null !== $o[ $key ] ? (string) $o[ $key ] : '';
 		};
@@ -684,15 +689,25 @@ class OWLM_Frontend {
 		};
 		$dis  = $editable ? '' : ' disabled';
 		?>
-		<li class="owlm-lifter owlm-official" data-owlm-official>
+		<li class="owlm-lifter owlm-official<?php echo $compact ? ' owlm-lifter--compact' : ''; ?>" data-owlm-official>
 			<input type="hidden" name="<?php echo esc_attr( $name( 'id' ) ); ?>" value="<?php echo esc_attr( $v( 'id' ) ); ?>">
 			<div class="owlm-lifter__head">
 				<span class="owlm-lifter__name" data-owlm-name><?php echo esc_html( trim( $v( 'first_name' ) . ' ' . $v( 'last_name' ) ) ); ?></span>
-				<span class="owlm-badge" data-owlm-level<?php echo $v( 'level' ) ? '' : ' hidden'; ?>><?php echo esc_html( $v( 'level' ) ); ?></span>
+				<?php if ( ! $compact ) : ?>
+					<span class="owlm-badge" data-owlm-level<?php echo $v( 'level' ) ? '' : ' hidden'; ?>><?php echo esc_html( $v( 'level' ) ); ?></span>
+				<?php endif; ?>
+				<?php if ( $editable && $compact ) : ?>
+					<button type="button" class="owlm-link owlm-lifter__edit" data-owlm-more-toggle aria-expanded="false">Ändra</button>
+				<?php endif; ?>
 				<?php if ( $editable ) : ?>
 					<button type="button" class="owlm-icon" data-owlm-remove aria-label="Ta bort domare">✕</button>
 				<?php endif; ?>
 			</div>
+			<?php if ( $compact ) : ?>
+				<p class="owlm-lifter__meta"><?php echo esc_html( implode( ' · ', array_filter( array( $v( 'judge_nr' ), $v( 'level' ), $v( 'availability' ) ) ) ) ); ?></p>
+				<?php self::render_judge_compact( $name, 'slot', '', $v( 'slot' ), $v( 'lunch' ), $v( 'allergies' ), $dis, '' ); ?>
+				<div class="owlm-more" data-owlm-more hidden>
+			<?php endif; ?>
 			<?php if ( $editable && '' === $v( 'judge_nr' ) && '' === $v( 'last_name' ) ) : ?>
 				<?php self::render_search( 'judge' ); ?>
 			<?php endif; ?>
@@ -703,10 +718,63 @@ class OWLM_Frontend {
 				<label>E-post<input type="email" name="<?php echo esc_attr( $name( 'email' ) ); ?>" value="<?php echo esc_attr( $v( 'email' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
 				<label>Telefon<input type="tel" name="<?php echo esc_attr( $name( 'phone' ) ); ?>" value="<?php echo esc_attr( $v( 'phone' ) ); ?>" autocomplete="off"<?php echo $dis; ?>></label>
 			</div>
-			<?php self::render_slot( $name( 'slot' ), $v( 'slot' ), $dis, false, 'Kan döma' ); ?>
+			<?php if ( ! $compact ) : ?>
+				<?php self::render_slot( $name( 'slot' ), $v( 'slot' ), $dis, false, 'Kan döma' ); ?>
+			<?php endif; ?>
 			<label class="owlm-wide">Kommentar om tiden<input type="text" name="<?php echo esc_attr( $name( 'availability' ) ); ?>" value="<?php echo esc_attr( $v( 'availability' ) ); ?>" placeholder="T.ex. måste gå 15.00"<?php echo $dis; ?>></label>
-			<?php self::render_diet( $name, '', $v( 'lunch' ), $v( 'allergies' ), $dis, false ); ?>
+			<?php if ( ! $compact ) : ?>
+				<?php self::render_diet( $name, '', $v( 'lunch' ), $v( 'allergies' ), $dis, false ); ?>
+			<?php else : ?>
+				</div>
+			<?php endif; ?>
 		</li>
+		<?php
+	}
+
+	/**
+	 * Kort rad för den som dömer: tid på dagen, lunch och allergier.
+	 *
+	 * @param callable $name       Bygger fältnamn för raden.
+	 * @param string   $slot_field Fältet för tid på dagen.
+	 * @param string   $prefix     judge_ för lyftare som dömer.
+	 * @param string   $title      Rubrik före raden, tom för domare.
+	 */
+	private static function render_judge_compact( $name, $slot_field, $prefix, $slot, $lunch, $allergies, $dis, $title ) {
+		$cfg   = self::$lunch;
+		$slot  = OWLM_Schedule::clean_slot( $slot );
+		$short = array( 'day' => 'Hela dagen', 'am' => 'Förmiddag', 'pm' => 'Eftermiddag' );
+		?>
+		<div class="owlm-judgerow<?php echo $title ? ' owlm-judgerow--lifter' : ''; ?>">
+			<?php if ( $title ) : ?>
+				<span class="owlm-judgerow__title"><?php echo esc_html( $title ); ?></span>
+			<?php endif; ?>
+			<div class="owlm-grid owlm-grid--judge">
+				<label>Kan döma
+					<select name="<?php echo esc_attr( $name( $slot_field ) ); ?>"<?php echo $dis; ?>>
+						<?php foreach ( OWLM_Schedule::slots() as $key => $label ) : ?>
+							<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $slot, $key ); ?>><?php echo esc_html( $short[ $key ] ?? $label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<?php if ( $cfg['ask'] ) : ?>
+					<?php
+					$options = $cfg['options'];
+					if ( '' !== $lunch && ! in_array( $lunch, $options, true ) ) {
+						$options[] = $lunch;
+					}
+					?>
+					<label>Lunch
+						<select name="<?php echo esc_attr( $name( $prefix . 'lunch' ) ); ?>"<?php echo $dis; ?>>
+							<option value="">Välj</option>
+							<?php foreach ( $options as $opt ) : ?>
+								<option value="<?php echo esc_attr( $opt ); ?>" <?php selected( $lunch, $opt ); ?>><?php echo esc_html( $opt ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</label>
+					<label>Allergier<input type="text" name="<?php echo esc_attr( $name( $prefix . 'allergies' ) ); ?>" value="<?php echo esc_attr( $allergies ); ?>" placeholder="<?php echo esc_attr( 'T.ex. ' . mb_strtolower( (string) ( $cfg['allergies'][0] ?? 'nötter' ) ) ); ?>"<?php echo $dis; ?>></label>
+				<?php endif; ?>
+			</div>
+		</div>
 		<?php
 	}
 
