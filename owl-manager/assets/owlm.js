@@ -640,3 +640,50 @@
 
 	update();
 })();
+
+/* Översikt över anmälda: sortering och färg var n:e lyftare */
+(function () {
+	'use strict';
+	var bar = document.querySelector('.owlm-sortbar');
+	if (!bar) {
+		return;
+	}
+	var tables = document.querySelectorAll('table[data-owlm-sortable]');
+	var hint = document.querySelector('[data-owlm-band-hint]');
+	var weights = { total: true, sn: true, cj: true };
+	function sortBy(key) {
+		tables.forEach(function (t) {
+			var body = t.tBodies[0];
+			var rows = Array.prototype.slice.call(body.rows);
+			rows.sort(function (a, b) {
+				var r;
+				if (weights[key]) {
+					r = (parseInt(a.dataset[key], 10) || 0) - (parseInt(b.dataset[key], 10) || 0);
+				} else {
+					r = (a.dataset[key] || '').localeCompare(b.dataset[key] || '', 'sv');
+				}
+				if (!r && key === 'club') {
+					r = (parseInt(a.dataset.total, 10) || 0) - (parseInt(b.dataset.total, 10) || 0);
+				}
+				return r || (a.dataset.name || '').localeCompare(b.dataset.name || '', 'sv');
+			});
+			var band = parseInt(t.getAttribute('data-owlm-band'), 10) || 0;
+			rows.forEach(function (row, i) {
+				row.classList.toggle('owlm-band', !!band && !!weights[key] && Math.floor(i / band) % 2 === 1);
+				body.appendChild(row);
+			});
+		});
+		if (hint) {
+			hint.hidden = !weights[key];
+		}
+		bar.querySelectorAll('[data-owlm-sort]').forEach(function (b) {
+			b.setAttribute('aria-pressed', b.getAttribute('data-owlm-sort') === key ? 'true' : 'false');
+		});
+	}
+	bar.addEventListener('click', function (e) {
+		var b = e.target.closest('[data-owlm-sort]');
+		if (b) {
+			sortBy(b.getAttribute('data-owlm-sort'));
+		}
+	});
+}());

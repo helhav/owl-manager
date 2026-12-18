@@ -81,7 +81,7 @@ PB i ryck, stöt och total hämtas från STF:s resultatportal (tavling.tyngdlyft
 
 ## Översikt över anmälda
 
-Föreningar som har anmält till en tävling ser alla anmälda via Se alla anmälda: antal per förening och lyftarna per kön, sorterade på anmäld total, med startvikter och tävlings-PB. Födelseår och kontaktuppgifter visas inte. Stängs av per tävling under Översikt över anmälda.
+Föreningar som har anmält till en tävling ser alla anmälda via Se alla anmälda: antal per förening och lyftarna per kön, sorterade på anmäld total, med startvikter och tävlings-PB. Födelseår och kontaktuppgifter visas inte. Listan sorteras på total, ryck, stöt, förening eller namn. Sorterad på startvikt byter raderna färg var tionde lyftare (antalet ställs in per tävling) som en ungefärlig bild av grupperna. När körschemat är publicerat blir sidan en startlista med en tabell per grupp och tider. Stängs av per tävling under Översikt över anmälda.
 
 ## Lunch till domarna
 

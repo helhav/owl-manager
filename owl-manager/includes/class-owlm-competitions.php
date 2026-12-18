@@ -30,12 +30,13 @@ class OWLM_Competitions {
 		'whatsapp'    => '',
 		'lunch'       => '1',
 		'show_entries' => '1',
+		'band_size'    => '10',
 		'lunch_options'   => OWLM_Data::DEFAULT_LUNCH,
 		'allergy_options' => OWLM_Data::DEFAULT_ALLERGIES,
 	);
 
 	/** Fält som följer med i en mall per tävlingstyp. Datum och status är unika per tävling. */
-	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'judge_discount', 'officials', 'whatsapp', 'team_types', 'show_entries', 'lunch', 'lunch_options', 'allergy_options' );
+	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'judge_discount', 'officials', 'whatsapp', 'team_types', 'show_entries', 'band_size', 'lunch', 'lunch_options', 'allergy_options' );
 
 	const TEMPLATE_OPTION = 'owlm_kind_templates';
 
@@ -280,7 +281,8 @@ class OWLM_Competitions {
 			<tr>
 				<th>Översikt över anmälda</th>
 				<td><label><input type="checkbox" name="owlm[show_entries]" value="1" <?php checked( $c['show_entries'], '1' ); ?>> Föreningar som har anmält ser alla anmälda lyftare med namn, förening, startvikter och tävlings-PB</label>
-				<p class="description">Födelseår och kontaktuppgifter visas inte.</p></td>
+				<p class="description">Födelseår och kontaktuppgifter visas inte.</p>
+				<p><label>Byt färg var <input type="number" min="0" max="50" step="1" name="owlm[band_size]" value="<?php echo esc_attr( $c['band_size'] ); ?>" style="width:60px"> lyftare</label> <span class="description">Ger en ungefärlig bild av hur många grupper det blir. 0 = ingen färg. När körschemat är publicerat visas grupperna i stället.</span></p></td>
 			</tr>
 			<tr>
 				<th>Lunch till domarna</th>
@@ -377,6 +379,7 @@ class OWLM_Competitions {
 			'whatsapp'    => esc_url_raw( $in['whatsapp'] ?? '' ),
 			'lunch'       => empty( $in['lunch'] ) ? '0' : '1',
 			'show_entries' => empty( $in['show_entries'] ) ? '0' : '1',
+			'band_size'    => (string) max( 0, min( 50, (int) ( $in['band_size'] ?? 10 ) ) ),
 			'lunch_options'   => self::clean_lines( $in['lunch_options'] ?? '' ),
 			'allergy_options' => self::clean_lines( $in['allergy_options'] ?? '' ),
 		);

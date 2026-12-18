@@ -1124,34 +1124,41 @@ class OWLM_Frontend {
 		foreach ( OWLM_Registrations::entries_for_competition( $c['id'] ) as $e ) {
 			$entries[ (int) $e->id ] = $e;
 		}
-		$rows  = array();
-		$clubs = array();
+		$rows    = array();
+		$clubs   = array();
+		$grouped = false;
 		foreach ( OWLM_Registrations::lifters_for_competition( $c['id'] ) as $l ) {
 			$club = '' !== (string) $l->club ? $l->club : ( isset( $entries[ (int) $l->entry_id ] ) ? $entries[ (int) $l->entry_id ]->club : '' );
 			$club = OWLM_Data::nice_name( OWLM_Data::canonical_club( $club ) );
 			$rows[] = array(
-				'name'   => trim( $l->first_name . ' ' . $l->last_name ),
-				'club'   => $club,
-				'gender' => 'F' === $l->gender ? 'F' : 'M',
-				'sn'     => (int) $l->snatch_decl,
-				'cj'     => (int) $l->cj_decl,
-				'total'  => (int) $l->snatch_decl + (int) $l->cj_decl,
-				'pb'     => array( (int) $l->pb_snatch, (int) $l->pb_cj, (int) $l->pb_total ),
-				'ooc'    => (bool) $l->out_of_competition,
+				'name'    => trim( $l->first_name . ' ' . $l->last_name ),
+				'club'    => $club,
+				'gender'  => 'F' === $l->gender ? 'F' : 'M',
+				'sn'      => (int) $l->snatch_decl,
+				'cj'      => (int) $l->cj_decl,
+				'total'   => (int) $l->snatch_decl + (int) $l->cj_decl,
+				'pb'      => array( (int) $l->pb_snatch, (int) $l->pb_cj, (int) $l->pb_total ),
+				'ooc'     => (bool) $l->out_of_competition,
+				'session' => (int) ( $l->session_id ?? 0 ),
 			);
 			$clubs[ $club ] = ( $clubs[ $club ] ?? 0 ) + 1;
+			$grouped        = $grouped || ! empty( $l->session_id );
 		}
 		ksort( $clubs, SORT_LOCALE_STRING );
+		// Lägst anmäld total först, som en startlista.
 		usort(
 			$rows,
 			static function ( $a, $b ) {
-				return $b['total'] <=> $a['total'] ?: strcmp( $a['name'], $b['name'] );
+				return $a['total'] <=> $b['total'] ?: strcmp( $a['name'], $b['name'] );
 			}
 		);
+		$settings = OWLM_Schedule::settings( $c['id'] );
+		$sessions = $grouped && ! empty( $settings['published'] ) ? OWLM_Schedule::sessions( $c['id'] ) : array();
+
 		ob_start();
 		echo '<div class="owlm owlm-overview">';
 		echo $back; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escapad ovan.
-		printf( '<header class="owlm-head"><h2>Anmälda till %s</h2><p class="owlm-meta">%s</p></header>', esc_html( $c['title'] ), esc_html( self::date_place( $c ) ) );
+		printf( '<header class="owlm-head"><h2>%s %s</h2><p class="owlm-meta">%s</p></header>', $sessions ? 'Startlista' : 'Anmälda till', esc_html( $c['title'] ), esc_html( self::date_place( $c ) ) );
 		if ( ! $rows ) {
 			echo '<p class="owlm-empty">Inga lyftare är anmälda än.</p></div>';
 			return ob_get_clean();
@@ -1162,42 +1169,111 @@ class OWLM_Frontend {
 			printf( '<li><span>%s</span><strong>%d</strong></li>', esc_html( '' !== $club ? $club : 'Okänd förening' ), (int) $n );
 		}
 		echo '</ul>';
-		foreach ( array( 'F' => 'Kvinnor', 'M' => 'Män' ) as $g => $label ) {
-			$list = array_values(
+
+		if ( $sessions ) {
+			// Startlista: en tabell per grupp i körschemats ordning.
+			$known = array();
+			foreach ( $sessions as $x ) {
+				$known[ (int) $x->id ] = true;
+				$list  = array_values(
+					array_filter(
+						$rows,
+						static function ( $r ) use ( $x ) {
+							return $r['session'] === (int) $x->id;
+						}
+					)
+				);
+				if ( ! $list ) {
+					continue;
+				}
+				$when = array();
+				if ( $x->weighin_at ) {
+					$when[] = 'invägning ' . OWLM_Schedule::time_of( $x->weighin_at );
+				}
+				if ( $x->start_at ) {
+					$when[] = 'start ' . OWLM_Schedule::time_of( $x->start_at );
+				}
+				printf( '<h3>Grupp %s <small>%d lyftare%s</small></h3>', esc_html( $x->name ), count( $list ), $when ? esc_html( ', ' . implode( ', ', $when ) ) : '' );
+				self::overview_table( $list, 0, false );
+			}
+			$rest = array_values(
 				array_filter(
 					$rows,
-					static function ( $r ) use ( $g ) {
-						return $r['gender'] === $g;
+					static function ( $r ) use ( $known ) {
+						return ! isset( $known[ $r['session'] ] );
 					}
 				)
 			);
-			if ( ! $list ) {
-				continue;
+			if ( $rest ) {
+				printf( '<h3>Inte indelade än <small>%d</small></h3>', count( $rest ) );
+				self::overview_table( $rest, 0, false );
 			}
-			printf( '<h3>%s <small>%d</small></h3>', esc_html( $label ), count( $list ) );
-			echo '<div class="owlm-tablewrap"><table class="owlm-table"><thead><tr><th>Namn</th><th>Ryck</th><th>Stöt</th><th>Total</th><th>PB <small>ryck/stöt/total</small></th></tr></thead><tbody>';
-			foreach ( $list as $r ) {
-				$pb = array_map(
-					static function ( $v ) {
-						return $v ? (string) $v : '–';
-					},
-					$r['pb']
-				);
-				printf(
-					'<tr><td><strong>%s</strong>%s<br><small>%s</small></td><td>%s</td><td>%s</td><td><strong>%s</strong></td><td class="owlm-pbcell">%s</td></tr>',
-					esc_html( $r['name'] ),
-					$r['ooc'] ? ' <span class="owlm-badge">Utom tävlan</span>' : '',
-					esc_html( $r['club'] ),
-					$r['sn'] ? (int) $r['sn'] : '–',
-					$r['cj'] ? (int) $r['cj'] : '–',
-					$r['sn'] && $r['cj'] ? (int) $r['total'] : '–',
-					array_filter( $r['pb'] ) ? esc_html( implode( ' / ', $pb ) ) : '–'
-				);
+		} else {
+			$band = (int) $c['band_size'];
+			echo '<div class="owlm-sortbar" role="group" aria-label="Sortera"><span>Sortera:</span>';
+			foreach ( array( 'total' => 'Total', 'sn' => 'Ryck', 'cj' => 'Stöt', 'club' => 'Förening', 'name' => 'Namn' ) as $key => $label ) {
+				printf( '<button type="button" data-owlm-sort="%s" aria-pressed="%s">%s</button>', esc_attr( $key ), 'total' === $key ? 'true' : 'false', esc_html( $label ) );
 			}
-			echo '</tbody></table></div>';
+			echo '</div>';
+			if ( $band ) {
+				printf( '<p class="owlm-hint" data-owlm-band-hint>Färgen byts var %d:e lyftare när listan är sorterad på startvikt och visar ungefär hur grupperna kan bli. Grupperna sätts av arrangören.</p>', (int) $band );
+			}
+			foreach ( array( 'F' => 'Kvinnor', 'M' => 'Män' ) as $g => $label ) {
+				$list = array_values(
+					array_filter(
+						$rows,
+						static function ( $r ) use ( $g ) {
+							return $r['gender'] === $g;
+						}
+					)
+				);
+				if ( ! $list ) {
+					continue;
+				}
+				printf( '<h3>%s <small>%d</small></h3>', esc_html( $label ), count( $list ) );
+				self::overview_table( $list, $band, true );
+			}
 		}
 		echo '</div>';
 		return ob_get_clean();
+	}
+
+	/**
+	 * Tabell med lyftare i översikten.
+	 *
+	 * @param int  $band     Byt färg var n:e rad, 0 = aldrig.
+	 * @param bool $sortable Tabellen sorteras med knapparna ovanför.
+	 */
+	private static function overview_table( array $list, $band, $sortable ) {
+		printf( '<div class="owlm-tablewrap"><table class="owlm-table"%s data-owlm-band="%d">', $sortable ? ' data-owlm-sortable' : '', (int) $band );
+		echo '<thead><tr><th>Namn</th><th>Ryck</th><th>Stöt</th><th>Total</th><th>PB <small>ryck/stöt/total</small></th></tr></thead><tbody>';
+		foreach ( $list as $i => $r ) {
+			$pb = array_map(
+				static function ( $v ) {
+					return $v ? (string) $v : '–';
+				},
+				$r['pb']
+			);
+			$cls = $band && 1 === intdiv( $i, $band ) % 2 ? ' class="owlm-band"' : '';
+			printf(
+				'<tr%s data-name="%s" data-club="%s" data-sn="%d" data-cj="%d" data-total="%d" data-pb="%d"><td><strong>%s</strong>%s<br><small>%s</small></td><td>%s</td><td>%s</td><td><strong>%s</strong></td><td class="owlm-pbcell">%s</td></tr>',
+				$cls, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fast sträng.
+				esc_attr( $r['name'] ),
+				esc_attr( $r['club'] ),
+				(int) $r['sn'],
+				(int) $r['cj'],
+				$r['sn'] && $r['cj'] ? (int) $r['total'] : 0,
+				(int) $r['pb'][2],
+				esc_html( $r['name'] ),
+				$r['ooc'] ? ' <span class="owlm-badge">Utom tävlan</span>' : '',
+				esc_html( $r['club'] ),
+				$r['sn'] ? (int) $r['sn'] : '–',
+				$r['cj'] ? (int) $r['cj'] : '–',
+				$r['sn'] && $r['cj'] ? (int) $r['total'] : '–',
+				array_filter( $r['pb'] ) ? esc_html( implode( ' / ', $pb ) ) : '–'
+			);
+		}
+		echo '</tbody></table></div>';
 	}
 
 	public static function form_url( $competition_id ) {
