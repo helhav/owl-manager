@@ -484,9 +484,17 @@
 			addRow(list, tpl, '[data-owlm-search-q],[data-owlm-license]');
 		} else if (e.target.closest('[data-owlm-add-official]')) {
 			addRow(officials, officialTpl, '[data-owlm-search-q],input:not([type=hidden])');
+		} else if (e.target.closest('[data-owlm-more-toggle]')) {
+			var tg = e.target.closest('[data-owlm-more-toggle]');
+			var more = tg.closest('li').querySelector('[data-owlm-more]');
+			var open = more.hidden;
+			more.hidden = !open;
+			tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+			tg.textContent = open ? 'Stäng' : 'Ändra';
 		} else if (e.target.closest('[data-owlm-remove]')) {
 			var row = e.target.closest('li');
-			if (row && window.confirm('Ta bort raden?')) {
+			var who = row && row.querySelector('[data-owlm-name]') ? row.querySelector('[data-owlm-name]').textContent.trim() : '';
+			if (row && window.confirm(who ? 'Ta bort ' + who + '? Det sparas när du trycker Spara.' : 'Ta bort raden?')) {
 				row.remove();
 				update();
 			}

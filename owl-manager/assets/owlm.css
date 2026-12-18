@@ -165,3 +165,32 @@
 .owlm-wide { display: block; margin-top: .75rem; }
 .owlm-wide input { width: 100%; }
 .owlm-diet { margin-top: .25rem; }
+
+/* Kompakt lista med sparade lyftare */
+.owlm-lifters:has(.owlm-lifter--compact) { gap: .5rem; }
+.owlm-lifter--compact { padding: .55rem .75rem .6rem; background: #fff; }
+.owlm-lifter--compact .owlm-lifter__head { margin-bottom: 0; min-height: 0; flex-wrap: nowrap; gap: .4rem; }
+.owlm-lifter--compact .owlm-lifter__name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.owlm-lifter--compact .owlm-badge { flex: none; }
+.owlm-lifter__edit { margin-left: auto; flex: none; }
+.owlm-lifter--compact .owlm-icon { flex: none; width: 34px; height: 34px; min-height: 34px; }
+.owlm-lifter__meta { margin: 0 0 .35rem; font-size: .8rem; color: var(--owlm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.owlm-lic { font-weight: 600; }
+.owlm-lic--ok { color: var(--owlm-ok); }
+.owlm-lic--warn { color: var(--owlm-warn); }
+.owlm-lifter--compact { min-width: 0; overflow: hidden; }
+.owlm-grid--compact { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .3rem; margin: 0; }
+.owlm .owlm-grid--compact label { font-size: .7rem; gap: .1rem; font-weight: 600; white-space: nowrap; }
+.owlm .owlm-grid--compact label { min-width: 0; }
+.owlm .owlm-grid--compact input { width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px; min-height: 36px; padding: .2rem .2rem; text-align: center; -moz-appearance: textfield; }
+.owlm .owlm-grid--compact input::-webkit-outer-spin-button, .owlm .owlm-grid--compact input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.owlm .owlm-grid--compact output { min-height: 36px; font-size: 1rem; justify-content: center; }
+.owlm-link { background: none; border: 0; padding: .3rem .2rem; font: inherit; font-size: .88rem; font-weight: 600; color: var(--owlm-accent); text-decoration: underline; cursor: pointer; }
+.owlm-more { margin-top: .6rem; padding-top: .7rem; border-top: 1px solid var(--owlm-border); }
+@media (min-width: 640px) {
+	.owlm-lifter--compact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 1rem; align-items: center; }
+	.owlm-lifter--compact > .owlm-lifter__head { grid-column: 1; grid-row: 1; }
+	.owlm-lifter--compact > .owlm-lifter__meta { grid-column: 1; grid-row: 2; margin: 0; }
+	.owlm-lifter--compact > .owlm-grid--compact { grid-column: 2; grid-row: 1 / span 2; }
+	.owlm-lifter--compact > .owlm-more { grid-column: 1 / -1; }
+}

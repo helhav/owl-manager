@@ -335,6 +335,7 @@ class OWLM_Frontend {
 		$teams    = $entry ? array_filter( explode( ',', (string) $entry->team_types ) ) : array();
 		$paid     = $entry ? (int) $entry->paid_slots : 0;
 		$lifters  = $entry ? array_map( 'get_object_vars', OWLM_Registrations::get_lifters( $entry->id ) ) : array();
+		$posted   = false;
 		$officials = $entry ? array_map( 'get_object_vars', OWLM_Registrations::get_officials( $entry->id ) ) : array();
 
 		// Visa det användaren skrev om sparandet misslyckades.
@@ -348,6 +349,7 @@ class OWLM_Frontend {
 			$teams   = $p['team_types'];
 			$lifters   = $p['lifters'];
 			$officials = $p['officials'] ?? array();
+			$posted    = true;
 		}
 		if ( ! $lifters && $open ) {
 			$lifters = array( array() );
@@ -410,7 +412,7 @@ class OWLM_Frontend {
 					<ol class="owlm-lifters" data-owlm-lifters>
 						<?php
 						foreach ( $lifters as $i => $l ) {
-							self::render_lifter( $i, $l, $needs_class, $youth, $open );
+							self::render_lifter( $i, $l, $needs_class, $youth, $open, ! $posted && ! empty( $l['id'] ) );
 						}
 						?>
 					</ol>
@@ -478,7 +480,12 @@ class OWLM_Frontend {
 		return ob_get_clean();
 	}
 
-	private static function render_lifter( $i, array $l, $needs_class, $youth, $editable ) {
+	/**
+	 * En lyftare i anmälan.
+	 *
+	 * @param bool $compact Sparad lyftare: en kort rad med startvikter och PB, övrigt bakom Ändra.
+	 */
+	private static function render_lifter( $i, array $l, $needs_class, $youth, $editable, $compact = false ) {
 		$v = static function ( $key ) use ( $l ) {
 			return isset( $l[ $key ] ) && null !== $l[ $key ] ? (string) $l[ $key ] : '';
 		};
@@ -491,20 +498,44 @@ class OWLM_Frontend {
 		$ordered  = OWLM_Registrations::LICENSE_ORDERED === $status || ! empty( $l['license_ordered'] );
 		$total    = ( (int) $v( 'snatch_decl' ) && (int) $v( 'cj_decl' ) ) ? (int) $v( 'snatch_decl' ) + (int) $v( 'cj_decl' ) : '';
 		?>
-		<li class="owlm-lifter" data-owlm-lifter>
+		<li class="owlm-lifter<?php echo $compact ? ' owlm-lifter--compact' : ''; ?>" data-owlm-lifter>
 			<input type="hidden" name="<?php echo esc_attr( $name( 'id' ) ); ?>" value="<?php echo esc_attr( $v( 'id' ) ); ?>">
 			<div class="owlm-lifter__head">
 				<span class="owlm-lifter__no" data-owlm-no></span>
 				<span class="owlm-lifter__name" data-owlm-name><?php echo esc_html( trim( $v( 'first_name' ) . ' ' . $v( 'last_name' ) ) ); ?></span>
-				<?php if ( OWLM_Registrations::LICENSE_ORDERED === $status ) : ?>
+				<?php if ( $compact ) : ?>
+					<?php // Licensstatus visas på raden under namnet i den kompakta listan. ?>
+				<?php elseif ( OWLM_Registrations::LICENSE_ORDERED === $status ) : ?>
 					<span class="owlm-badge owlm-badge--warn">Licens beställd</span>
 				<?php elseif ( OWLM_Registrations::LICENSE_OK === $status ) : ?>
 					<span class="owlm-badge owlm-badge--ok">Licens OK</span>
+				<?php endif; ?>
+				<?php if ( $editable && $compact ) : ?>
+					<button type="button" class="owlm-link owlm-lifter__edit" data-owlm-more-toggle aria-expanded="false">Ändra</button>
 				<?php endif; ?>
 				<?php if ( $editable ) : ?>
 					<button type="button" class="owlm-icon" data-owlm-remove aria-label="Ta bort lyftare">✕</button>
 				<?php endif; ?>
 			</div>
+			<?php if ( $compact ) : ?>
+				<p class="owlm-lifter__meta">
+					<?php if ( OWLM_Registrations::LICENSE_ORDERED === $status ) : ?>
+						<span class="owlm-lic owlm-lic--warn">Licens beställd</span> ·
+					<?php elseif ( OWLM_Registrations::LICENSE_OK === $status ) : ?>
+						<span class="owlm-lic owlm-lic--ok">Licens OK</span> ·
+					<?php endif; ?>
+					<?php echo esc_html( self::lifter_meta( $l ) ); ?>
+				</p>
+				<div class="owlm-grid owlm-grid--kg owlm-grid--compact">
+					<label>Ryck<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'snatch_decl' ) ); ?>" value="<?php echo esc_attr( $v( 'snatch_decl' ) ); ?>" inputmode="numeric" data-owlm-sn<?php echo $dis; ?>></label>
+					<label>Stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'cj_decl' ) ); ?>" value="<?php echo esc_attr( $v( 'cj_decl' ) ); ?>" inputmode="numeric" data-owlm-cj<?php echo $dis; ?>></label>
+					<label>Total<output data-owlm-total><?php echo esc_html( (string) $total ); ?></output></label>
+					<label>PB ryck<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_snatch' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_snatch' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
+					<label>PB stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_cj' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_cj' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
+					<label>PB total<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_total' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_total' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
+				</div>
+				<div class="owlm-more" data-owlm-more hidden>
+			<?php endif; ?>
 			<?php if ( $editable && '' === (string) $v( 'license' ) && '' === (string) $v( 'last_name' ) ) : ?>
 				<?php self::render_search(); ?>
 			<?php endif; ?>
@@ -535,6 +566,7 @@ class OWLM_Frontend {
 				<?php endif; ?>
 				<label>Förening om annan<input type="text" name="<?php echo esc_attr( $name( 'club' ) ); ?>" value="<?php echo esc_attr( $v( 'club' ) ); ?>" placeholder="Samma som ovan"<?php echo $dis; ?>></label>
 			</div>
+			<?php if ( ! $compact ) : ?>
 			<div class="owlm-grid owlm-grid--kg">
 				<label>Startvikt ryck<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'snatch_decl' ) ); ?>" value="<?php echo esc_attr( $v( 'snatch_decl' ) ); ?>" inputmode="numeric" data-owlm-sn<?php echo $dis; ?>></label>
 				<label>Startvikt stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'cj_decl' ) ); ?>" value="<?php echo esc_attr( $v( 'cj_decl' ) ); ?>" inputmode="numeric" data-owlm-cj<?php echo $dis; ?>></label>
@@ -548,6 +580,7 @@ class OWLM_Frontend {
 					<label>PB total<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_total' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_total' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
 				</div>
 			</details>
+			<?php endif; ?>
 			<div class="owlm-grid">
 				<label>Coach<input type="text" name="<?php echo esc_attr( $name( 'coach' ) ); ?>" value="<?php echo esc_attr( $v( 'coach' ) ); ?>" list="owlm-coaches" autocomplete="off"<?php echo $dis; ?>></label>
 				<label>Domarnummer om lyftaren också dömer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off" data-owlm-judge<?php echo $dis; ?>></label>
@@ -563,8 +596,34 @@ class OWLM_Frontend {
 				</div>
 			</details>
 			<label class="owlm-check"><input type="checkbox" name="<?php echo esc_attr( $name( 'out_of_competition' ) ); ?>" value="1" <?php checked( ! empty( $l['out_of_competition'] ) ); ?><?php echo $dis; ?>> Tävlar utom tävlan</label>
+			<?php if ( $compact ) : ?>
+				</div>
+			<?php endif; ?>
 		</li>
 		<?php
+	}
+
+	/**
+	 * Kort rad under namnet i den kompakta listan, t.ex. "Född 1990 · Spårvägens TLK · 81 kg · Domare".
+	 */
+	private static function lifter_meta( array $l ) {
+		$parts = array();
+		if ( ! empty( $l['birth_date'] ) ) {
+			$parts[] = 'Född ' . substr( (string) $l['birth_date'], 0, 4 );
+		}
+		if ( ! empty( $l['club'] ) ) {
+			$parts[] = (string) $l['club'];
+		}
+		if ( ! empty( $l['weight_class'] ) ) {
+			$parts[] = $l['weight_class'] . ' kg';
+		}
+		if ( ! empty( $l['judge_nr'] ) ) {
+			$parts[] = 'Dömer';
+		}
+		if ( ! empty( $l['out_of_competition'] ) ) {
+			$parts[] = 'Utom tävlan';
+		}
+		return implode( ' · ', $parts );
 	}
 
 	/**
