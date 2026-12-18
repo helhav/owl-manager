@@ -11,7 +11,7 @@ class OWLM_Data {
 
 	/** Tävlingens viktläge. */
 	const MODE_CLASSES = 'classes';   // Mästerskap med viktklasser.
-	const MODE_NONE    = 'none';      // Klassfast, t.ex. serien (Sinclair/Q-poäng).
+	const MODE_NONE    = 'none';      // Ingen viktklass, t.ex. serien (sorteras på anmäld total).
 	const MODE_YOUTH   = 'youth';     // Ungdomstävling med ungdomsklasser.
 	const MODE_OPEN    = 'open';      // Viktklass anges men man får väga över.
 
@@ -40,7 +40,7 @@ class OWLM_Data {
 	public static function weight_modes() {
 		return array(
 			self::MODE_CLASSES => 'Viktklasser',
-			self::MODE_NONE    => 'Klassfast (ingen viktklass, t.ex. serien)',
+			self::MODE_NONE    => 'Ingen viktklass (t.ex. serien)',
 			self::MODE_YOUTH   => 'Ungdomstävling (ungdomsklasser)',
 			self::MODE_OPEN    => 'Viktklass, men man får väga över',
 		);

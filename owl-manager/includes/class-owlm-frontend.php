@@ -974,7 +974,7 @@ class OWLM_Frontend {
 	private static function mode_short( $mode ) {
 		$map = array(
 			OWLM_Data::MODE_CLASSES => 'Viktklasser',
-			OWLM_Data::MODE_NONE    => 'Klassfast',
+			OWLM_Data::MODE_NONE    => 'Ingen viktklass',
 			OWLM_Data::MODE_YOUTH   => 'Ungdom',
 			OWLM_Data::MODE_OPEN    => 'Fri invägning',
 		);

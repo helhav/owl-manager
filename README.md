@@ -5,7 +5,7 @@ WordPress-plugin för tävlingsanmälan i tyngdlyftning. Föreningar anmäler ly
 ## Funktioner
 
 - Flera tävlingar öppna samtidigt, t.ex. hela serien för förbokning.
-- Per tävling: typ, viktläge (viktklasser, klassfast, ungdom, fri invägning), pris per lyftare, sista anmälningsdag, maxantal och domarrabatt. Arrangören öppnar och låser ändringar själv.
+- Per tävling: typ, viktläge (viktklasser, ingen viktklass, ungdom, får väga över), pris per lyftare, sista anmälningsdag, maxantal och domarrabatt. Arrangören öppnar och låser ändringar själv.
 - Föreningen loggar in, kryssar i vilka lag den betalat för och anmäler lyftare med licensnummer, startvikter, tävlingspers och coach.
 - Licensnumret slås upp i STF:s licenslista medan man skriver. Utan licens går det att kryssa i "Licens beställd", lyftaren flaggas då.
 - Domare anmäls kostnadsfritt och kontrolleras mot domarregistret. Lyftare som också dömer kan ge rabatt.
@@ -31,7 +31,7 @@ Knappen Ladda ner OWLCMS-fil på tävlingen ger en Excelfil i samma format som O
 | Kolumn | Innehåll |
 |---|---|
 | Membership # | Licensnummer, eller `INGEN LICENS` |
-| Category | Viktklass, t.ex. `69` eller `+110` (tomt för klassfasta tävlingar) |
+| Category | Viktklass, t.ex. `69` eller `+110` (tomt när tävlingen saknar viktklass, t.ex. serien) |
 | Entry Total | Startvikt ryck + stöt |
 | Best Snatch / Best Clean & Jerk / Best Total | Tävlingspers |
 | Snatch decl. / C&J decl. | Startvikter |
