@@ -314,17 +314,27 @@ class OWLM_Frontend {
 		if ( $c['deadline'] ) {
 			printf( '<p class="owlm-meta">Sista anmälningsdag %s</p>', esc_html( date_i18n( 'j F Y', strtotime( $c['deadline'] ) ) ) );
 		}
+		echo '<p class="owlm-actions">';
 		if ( $entry ) {
 			printf( '<a class="owlm-btn" href="%s">%s</a>', esc_url( self::form_url( $c['id'] ) ), $open ? 'Visa och ändra anmälan' : 'Visa anmälan' );
 		} elseif ( $open ) {
 			printf( '<a class="owlm-btn owlm-btn--primary" href="%s">Anmäl lyftare</a>', esc_url( self::form_url( $c['id'] ) ) );
 		}
-		echo '</li>';
+		if ( self::can_see_overview( $c, get_current_user_id() ) ) {
+			$n = OWLM_Registrations::count_lifters( $c['id'] );
+			printf( '<a class="owlm-btn" href="%s">%s</a>', esc_url( self::overview_url( $c['id'] ) ), $n ? sprintf( 'Anmälda (%d)', (int) $n ) : 'Anmälda' );
+		}
+		echo '</p></li>';
 	}
 
 	private static function render_form( array $c ) {
 		if ( ! is_user_logged_in() ) {
-			return self::login_prompt( self::form_url( $c['id'] ), sprintf( 'Logga in eller skapa ett konto för att anmäla till %s. Har föreningen redan anmält loggar du in med samma konto för att ändra.', $c['title'] ) );
+			$html = self::login_prompt( self::form_url( $c['id'] ), sprintf( 'Logga in eller skapa ett konto för att anmäla till %s. Har föreningen redan anmält loggar du in med samma konto för att ändra.', $c['title'] ) );
+			if ( self::can_see_overview( $c, 0 ) ) {
+				$link = '<p class="owlm-overview-link"><a class="owlm-btn" href="' . esc_url( self::overview_url( $c['id'] ) ) . '">Se vilka som är anmälda</a></p>';
+				$html = preg_replace( '/(<div class="owlm-auth")/', $link . '$1', $html, 1 );
+			}
+			return $html;
 		}
 		self::enqueue( $c );
 
@@ -383,7 +393,7 @@ class OWLM_Frontend {
 
 			<?php self::render_whatsapp( OWLM_Competitions::whatsapp_url( $c ) ); ?>
 
-			<?php if ( $entry && self::can_see_overview( $c, $user_id ) ) : ?>
+			<?php if ( self::can_see_overview( $c, $user_id ) ) : ?>
 				<p class="owlm-overview-link"><a class="owlm-btn" href="<?php echo esc_url( self::overview_url( $c['id'] ) ); ?>">Se alla anmälda</a></p>
 			<?php endif; ?>
 
@@ -1099,24 +1109,28 @@ class OWLM_Frontend {
 	 * Översikten är till för föreningar som själva har anmält. Arrangören ser den alltid.
 	 */
 	public static function can_see_overview( array $c, $user_id ) {
+		$mode = OWLM_Competitions::visibility( $c );
+		if ( 'public' === $mode ) {
+			return true;
+		}
 		if ( ! $user_id ) {
 			return false;
 		}
 		if ( user_can( $user_id, 'edit_others_posts' ) ) {
 			return true;
 		}
-		return '1' === (string) $c['show_entries'] && (bool) OWLM_Registrations::get_entry( $c['id'], $user_id );
+		return 'clubs' === $mode && (bool) OWLM_Registrations::get_entry( $c['id'], $user_id );
 	}
 
 	/**
 	 * Alla anmälda: antal per förening och lyftare med startvikter och tävlings-PB.
 	 */
 	private static function render_overview( array $c ) {
-		if ( ! is_user_logged_in() ) {
+		if ( ! is_user_logged_in() && ! self::can_see_overview( $c, 0 ) ) {
 			return self::login_prompt( self::overview_url( $c['id'] ), 'Logga in med föreningens konto för att se vilka som är anmälda.' );
 		}
 		self::enqueue();
-		$back = '<p><a href="' . esc_url( self::form_url( $c['id'] ) ) . '" class="owlm-back">← Till anmälan</a></p>';
+		$back = '<p><a href="' . esc_url( self::list_url() ) . '" class="owlm-back">← Alla tävlingar</a>' . ( OWLM_Competitions::is_open( $c ) ? ' · <a href="' . esc_url( self::form_url( $c['id'] ) ) . '">Anmäl lyftare</a>' : '' ) . '</p>';
 		if ( ! self::can_see_overview( $c, get_current_user_id() ) ) {
 			return '<div class="owlm">' . $back . '<p class="owlm-notice">Översikten visas för föreningar som har anmält lyftare till tävlingen.</p></div>';
 		}

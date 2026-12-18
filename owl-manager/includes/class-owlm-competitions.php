@@ -29,7 +29,7 @@ class OWLM_Competitions {
 		'officials'   => '1',
 		'whatsapp'    => '',
 		'lunch'       => '1',
-		'show_entries' => '1',
+		'show_entries' => 'public',
 		'band_size'    => '10',
 		'lunch_options'   => OWLM_Data::DEFAULT_LUNCH,
 		'allergy_options' => OWLM_Data::DEFAULT_ALLERGIES,
@@ -135,6 +135,25 @@ class OWLM_Competitions {
 		$c['judge_discount'] = (float) $c['judge_discount'];
 		$c['test']           = (bool) get_post_meta( $post->ID, '_owlm_test', true );
 		return $c;
+	}
+
+	/**
+	 * Vem som ser listan över anmälda.
+	 */
+	public static function entry_visibility() {
+		return array(
+			'public' => 'Alla, även utan inloggning',
+			'clubs'  => 'Bara föreningar som har anmält',
+			'0'      => 'Bara arrangören',
+		);
+	}
+
+	/**
+	 * Tävlingens synlighet för anmälda. Äldre värdet 1 betyder föreningar som anmält.
+	 */
+	public static function visibility( array $c ) {
+		$v = (string) ( $c['show_entries'] ?? 'public' );
+		return '1' === $v ? 'clubs' : ( array_key_exists( $v, self::entry_visibility() ) ? $v : 'public' );
 	}
 
 	/**
@@ -280,8 +299,12 @@ class OWLM_Competitions {
 			</tr>
 			<tr>
 				<th>Översikt över anmälda</th>
-				<td><label><input type="checkbox" name="owlm[show_entries]" value="1" <?php checked( $c['show_entries'], '1' ); ?>> Föreningar som har anmält ser alla anmälda lyftare med namn, förening, startvikter och tävlings-PB</label>
-				<p class="description">Födelseår och kontaktuppgifter visas inte.</p>
+				<td><select name="owlm[show_entries]">
+					<?php foreach ( self::entry_visibility() as $key => $label ) : ?>
+						<option value="<?php echo esc_attr( $key ); ?>" <?php selected( self::visibility( $c ), $key ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<p class="description">Visar namn, förening, startvikter och tävlings-PB. Födelseår och kontaktuppgifter visas aldrig.</p>
 				<p><label>Byt färg var <input type="number" min="0" max="50" step="1" name="owlm[band_size]" value="<?php echo esc_attr( $c['band_size'] ); ?>" style="width:60px"> lyftare</label> <span class="description">Ger en ungefärlig bild av hur många grupper det blir. 0 = ingen färg. När körschemat är publicerat visas grupperna i stället.</span></p></td>
 			</tr>
 			<tr>
@@ -378,7 +401,7 @@ class OWLM_Competitions {
 			'officials'   => empty( $in['officials'] ) ? '0' : '1',
 			'whatsapp'    => esc_url_raw( $in['whatsapp'] ?? '' ),
 			'lunch'       => empty( $in['lunch'] ) ? '0' : '1',
-			'show_entries' => empty( $in['show_entries'] ) ? '0' : '1',
+			'show_entries' => array_key_exists( $in['show_entries'] ?? '', self::entry_visibility() ) ? $in['show_entries'] : 'public',
 			'band_size'    => (string) max( 0, min( 50, (int) ( $in['band_size'] ?? 10 ) ) ),
 			'lunch_options'   => self::clean_lines( $in['lunch_options'] ?? '' ),
 			'allergy_options' => self::clean_lines( $in['allergy_options'] ?? '' ),
