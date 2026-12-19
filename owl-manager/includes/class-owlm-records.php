@@ -17,8 +17,8 @@ defined( 'ABSPATH' ) || exit;
 
 class OWLM_Records {
 
-	const CACHE_KEY = 'owlm_rec_';
-	const LAST_KEY  = 'owlm_rec_last_';
+	const CACHE_KEY = 'owlm_rec2_';
+	const LAST_KEY  = 'owlm_rec2_last_';
 	const TTL       = 12 * HOUR_IN_SECONDS;
 	const DISTRICTS = 'owlm_rec_districts';
 
@@ -79,7 +79,7 @@ class OWLM_Records {
 	/**
 	 * Plockar ut innehavarna ur ett svar från /records.
 	 *
-	 * @return array[] array( lifter_id, category label, class label, lift, kg )
+	 * @return array[] array( lifter_id, category label, class label, lift, kg, datum, tävling )
 	 */
 	public static function holdings_of( $data ) {
 		if ( ! is_array( $data ) || empty( $data['rows'] ) || ! is_array( $data['rows'] ) ) {
@@ -97,7 +97,7 @@ class OWLM_Records {
 				if ( ! is_array( $r ) || ! empty( $r['standard'] ) || empty( $r['lifter_id'] ) || empty( $r['kg'] ) ) {
 					continue;
 				}
-				$out[] = array( (int) $r['lifter_id'], $cat, $class, $lift, (float) $r['kg'] );
+				$out[] = array( (int) $r['lifter_id'], $cat, $class, $lift, (float) $r['kg'], (string) ( $r['date'] ?? '' ), (string) ( $r['place'] ?? '' ) );
 			}
 		}
 		return $out;
@@ -315,8 +315,7 @@ class OWLM_Records {
 	public static function summarize( array $holdings ) {
 		$groups = array();
 		foreach ( $holdings as $h ) {
-			$key                     = $h[1] . ' ' . $h[2];
-			$groups[ $key ][ $h[3] ] = $h[3] . ' ' . self::kg( $h[4] );
+			$groups[ $h[1] . ' ' . $h[2] ][ $h[3] ] = $h;
 		}
 		$out = array();
 		foreach ( $groups as $key => $lifts ) {
@@ -326,9 +325,40 @@ class OWLM_Records {
 					$ordered[] = $lifts[ $lift ];
 				}
 			}
-			$out[] = $key . ' ' . implode( ', ', $ordered );
+			// Samma tävling för alla lyft: skriv den en gång på slutet. Annars efter varje lyft.
+			$where = array_unique(
+				array_map(
+					static function ( $h ) {
+						return self::when( $h );
+					},
+					$ordered
+				)
+			);
+			$same  = 1 === count( $where );
+			$parts = array();
+			foreach ( $ordered as $h ) {
+				$w       = self::when( $h );
+				$parts[] = $h[3] . ' ' . self::kg( $h[4] ) . ( ! $same && '' !== $w ? ' (' . $w . ')' : '' );
+			}
+			$line = $key . ' ' . implode( ', ', $parts );
+			if ( $same && '' !== reset( $where ) ) {
+				$line .= ' · ' . reset( $where );
+			}
+			$out[] = $line;
 		}
 		return $out;
+	}
+
+	/** "26 sep 2026, Serie 4 Sundbyberg 2026", eller tomt om portalen inte säger något. */
+	public static function when( array $h ) {
+		$date = (string) ( $h[5] ?? '' );
+		$nice = '';
+		if ( preg_match( '/^(\d{4})-(\d{2})-(\d{2})/', $date, $m ) ) {
+			$months = array( 'jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec' );
+			$nice   = (int) $m[3] . ' ' . $months[ (int) $m[2] - 1 ] . ' ' . $m[1];
+		}
+		$place = trim( (string) ( $h[6] ?? '' ) );
+		return $nice && $place ? $nice . ', ' . $place : $nice . $place;
 	}
 
 	private static function kg( $v ) {

@@ -85,7 +85,7 @@ Listan över anmälda (knappen Anmälda på tävlingen) visar antal per förenin
 
 ## Rekordhållare i översikten
 
-Översikten över anmälda märker lyftare som innehar svenskt rekord (SR) eller distriktsrekord (DR), med kategori, viktklass och vilka lyft. Rekorden hämtas från STF:s resultatportal (`/api/records`) för senior, junior, ungdom och masters 35–90, i de viktklasser som gäller nu. Distriktsrekord hämtas för lyftarens distrikt från licenslistan, annars föreningens distrikt. Lyftarna matchas mot portalen på licensnummer, annars namn och födelseår. Svaren sparas i 12 timmar och senaste lyckade svar används om portalen inte svarar. Ett svenskt rekord visas inte en gång till som distriktsrekord.
+Översikten över anmälda märker lyftare som innehar svenskt rekord (SR) eller distriktsrekord (DR), med kategori, viktklass, vilka lyft samt datum och tävling där rekordet sattes. Rekorden hämtas från STF:s resultatportal (`/api/records`) för senior, junior, ungdom och masters 35–90, i de viktklasser som gäller nu. Distriktsrekord hämtas för lyftarens distrikt från licenslistan, annars föreningens distrikt. Lyftarna matchas mot portalen på licensnummer, annars namn och födelseår. Svaren sparas i 12 timmar och senaste lyckade svar används om portalen inte svarar. Ett svenskt rekord visas inte en gång till som distriktsrekord.
 
 ## Max antal lyftare
 

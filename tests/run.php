@@ -360,15 +360,17 @@ echo "\nRekordhållare\n";
 $data = array(
 	'category' => 'masters', 'masters_age' => 45,
 	'rows' => array(
-		array( 'weight_class' => array( 'kind' => 'bounded', 'limit' => 60.0 ), 'snatch' => array( 'kg' => 66.0, 'standard' => false, 'lifter_id' => 503 ), 'clean_and_jerk' => array( 'kg' => 90.5, 'standard' => false, 'lifter_id' => 503 ), 'total' => array( 'kg' => 156.0, 'standard' => true, 'lifter_id' => null ) ),
+		array( 'weight_class' => array( 'kind' => 'bounded', 'limit' => 60.0 ), 'snatch' => array( 'kg' => 66.0, 'standard' => false, 'lifter_id' => 503, 'date' => '2026-09-26', 'place' => 'Serie 4' ), 'clean_and_jerk' => array( 'kg' => 90.5, 'standard' => false, 'lifter_id' => 503, 'date' => '2026-09-26', 'place' => 'Serie 4' ), 'total' => array( 'kg' => 156.0, 'standard' => true, 'lifter_id' => null ) ),
 		array( 'weight_class' => array( 'kind' => 'open', 'limit' => 110.0 ), 'snatch' => null, 'clean_and_jerk' => null, 'total' => array( 'kg' => 189.0, 'standard' => false, 'lifter_id' => 337 ) ),
 	),
 );
 $h = OWLM_Records::holdings_of( $data );
 check( 3 === count( $h ), 'standardrekord utan innehavare hoppas över' );
-check( array( 503, 'Masters 45', '60 kg', 'ryck', 66.0 ) === $h[0], 'kategori, viktklass och lyft' );
+check( array( 503, 'Masters 45', '60 kg', 'ryck', 66.0, '2026-09-26', 'Serie 4' ) === $h[0], 'kategori, viktklass, lyft, datum och tävling' );
 check( '+110 kg' === $h[2][2], 'öppen klass får plus' );
-check( array( 'Masters 45 60 kg ryck 66, stöt 90,5' ) === OWLM_Records::summarize( array( $h[1], $h[0] ) ), 'sammanfattning i ordningen ryck, stöt, total' );
+check( array( 'Masters 45 60 kg ryck 66, stöt 90,5 · 26 sep 2026, Serie 4' ) === OWLM_Records::summarize( array( $h[1], $h[0] ) ), 'samma tävling skrivs en gång' );
+$h2 = $h[1]; $h2[5] = '2026-10-24'; $h2[6] = 'Veteran-SM';
+check( array( 'Masters 45 60 kg ryck 66 (26 sep 2026, Serie 4), stöt 90,5 (24 okt 2026, Veteran-SM)' ) === OWLM_Records::summarize( array( $h[0], $h2 ) ), 'olika tävlingar per lyft' );
 check( 'Ungdom' === OWLM_Records::category_label( 'youth' ), 'ungdom på svenska' );
 check( 30 === count( OWLM_Records::queries() ), 'två kön, tre kategorier och tolv mastersklasser' );
 
