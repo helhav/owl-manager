@@ -1364,7 +1364,7 @@ class OWLM_Frontend {
 			);
 			$cls = $band && 1 === intdiv( $i, $band ) % 2 ? ' class="owlm-band"' : '';
 			printf(
-				'<tr%s data-name="%s" data-club="%s" data-sn="%d" data-cj="%d" data-total="%d" data-pb="%d"><td><strong>%s</strong>%s<br><small>%s</small>%s</td><td>%s</td><td>%s</td><td><strong>%s</strong></td><td class="owlm-pbcell">%s</td></tr>',
+				'<tr%s data-name="%s" data-club="%s" data-sn="%d" data-cj="%d" data-total="%d" data-pb="%d"><td class="owlm-namecell"><strong>%s</strong>%s<br><small>%s</small>%s</td><td data-label="Ryck">%s</td><td data-label="Stöt">%s</td><td data-label="Total"><strong>%s</strong></td><td class="owlm-pbcell" data-label="PB">%s</td></tr>',
 				$cls, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fast sträng.
 				esc_attr( $r['name'] ),
 				esc_attr( $r['club'] ),

@@ -254,3 +254,15 @@
 .owlm-recline { display: block; font-size: .78rem; color: var(--owlm-muted); margin-top: .2rem; line-height: 1.35; }
 .owlm-rec-sum { font-size: .9rem; margin: 0 0 .8rem; }
 .owlm-rec-sum small { display: block; color: var(--owlm-muted); margin-top: .2rem; }
+
+/* Översikten på mobil: namnet på egen rad, siffrorna under med rubrik */
+@media (max-width: 600px) {
+	.owlm-overview .owlm-table thead { display: none; }
+	.owlm-overview .owlm-table tr { display: grid; grid-template-columns: auto auto auto 1fr; column-gap: 1rem; padding: .55rem .2rem; border-bottom: 1px solid var(--owlm-border); }
+	.owlm-overview .owlm-table td { border: 0; padding: 0; text-align: left; }
+	.owlm-overview .owlm-table td.owlm-namecell { grid-column: 1 / -1; margin-bottom: .3rem; }
+	.owlm-overview .owlm-table td[data-label]::before { content: attr(data-label); display: block; font-size: .68rem; color: var(--owlm-muted); font-weight: 400; }
+	.owlm-overview .owlm-table td.owlm-pbcell { text-align: right; }
+	.owlm-overview .owlm-table tr.owlm-band { background: #eef4fc; }
+	.owlm-overview .owlm-table tr.owlm-band td { background: transparent; }
+}
