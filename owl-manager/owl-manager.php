@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Owl Manager – tävlingsanmälan
  * Description:       Föreningar anmäler lyftare till tävlingar och serieomgångar, betalar via WooCommerce och kan rätta sin anmälan. Gör grupper, klovarschema och domarschema och exporterar allt i en fil som går rakt in i OWLCMS.
- * Version:           0.17.0
+ * Version:           0.18.0
  * Requires at least: 6.4
  * Requires PHP:      8.0
  * Author:            Stockholms Tyngdlyftningsförbund
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'OWLM_VERSION', '0.17.0' );
+define( 'OWLM_VERSION', '0.18.0' );
 define( 'OWLM_FILE', __FILE__ );
 define( 'OWLM_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OWLM_URL', plugin_dir_url( __FILE__ ) );
@@ -37,6 +37,7 @@ require_once OWLM_DIR . 'includes/class-owlm-import.php';
 require_once OWLM_DIR . 'includes/class-owlm-testmode.php';
 require_once OWLM_DIR . 'includes/class-owlm-results.php';
 require_once OWLM_DIR . 'includes/class-owlm-records.php';
+require_once OWLM_DIR . 'includes/class-owlm-clubs-admin.php';
 
 register_activation_hook( __FILE__, array( 'OWLM_Install', 'activate' ) );
 
@@ -53,6 +54,7 @@ add_action(
 		OWLM_Export::init();
 		OWLM_Admin::init();
 		OWLM_Entries_Admin::init();
+		OWLM_Clubs_Admin::init();
 		OWLM_Schedule_Admin::init();
 		OWLM_Shortcuts::init();
 		OWLM_Testmode::init();

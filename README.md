@@ -73,6 +73,10 @@ Sidan Anmälda har tre flikar per tävling. Föreningar visar kontaktuppgifter, 
 
 Under Anmälda > Föreningar kan arrangören ta bort en förenings hela anmälan, en i taget via Ta bort anmälan eller flera på en gång med kryssrutorna. Lyftarna och domarna i anmälan tas bort. Betalningar i WooCommerce rörs inte och återbetalas där vid behov.
 
+## Föreningskonton
+
+Under Owl → Föreningskonton finns alla konton som föreningar har skapat, med förening, e-post, när kontot skapades och vilka anmälningar det har. Markera ett eller flera konton och tryck Ta bort. Kontot försvinner tillsammans med alla sina anmälningar, lyftare och domare. Administratörer och ditt eget konto kan inte tas bort här. Ordrar i WooCommerce ligger kvar.
+
 ## Lyftare som också dömer
 
 När en förening väljer en lyftare som finns i domarregistret, med samma namn och samma förening, kommer en blå ruta med frågan om personen ska döma. Svarar föreningen ja fylls domarnumret i. Både lyftare som dömer och anmälda domare väljer Hela dagen, Bara förmiddag eller Bara eftermiddag, och domare kan lägga till en kommentar om tiden.
