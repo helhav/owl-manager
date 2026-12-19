@@ -270,3 +270,20 @@
 /* Länkar och textknappar: färg visar att de går att klicka, understrykning bara vid hovring */
 .owlm a:not(.owlm-btn), .owlm-link { color: var(--owlm-accent); text-decoration: none; }
 .owlm a:not(.owlm-btn):hover, .owlm a:not(.owlm-btn):focus-visible, .owlm-link:hover, .owlm-link:focus-visible { text-decoration: underline; }
+
+/* Designgenomgång 0.20.0: lika stora knappar på korten, luftigare lyftarrad, inga avklippta val */
+.owlm-card .owlm-actions { margin-top: auto; padding-top: .5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: .5rem; }
+.owlm-card .owlm-actions .owlm-btn { margin: 0; align-self: stretch; width: 100%; box-sizing: border-box; justify-content: center; text-align: center; padding-left: .6rem; padding-right: .6rem; white-space: normal; line-height: 1.2; }
+.owlm-checks { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+.owlm-pbfetch { text-align: left; }
+@media (max-width: 479px) {
+	.owlm-grid--judge { grid-template-columns: 1fr; }
+	.owlm-grid--judge label:last-child { grid-column: auto; }
+}
+/* Samma staplade lyftarrad på alla skärmar, så att namnet alltid får plats */
+@media (min-width: 640px) {
+	.owlm-lifter--compact { display: block; }
+	.owlm-lifter--compact .owlm-lifter__head { margin-bottom: .1rem; }
+	.owlm-lifter--compact > .owlm-lifter__meta { margin: 0 0 .4rem; }
+	.owlm-grid--compact { max-width: 480px; }
+}
