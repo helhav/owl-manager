@@ -59,3 +59,4 @@ if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
 	define( 'HOUR_IN_SECONDS', 3600 );
 }
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-results.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-records.php';

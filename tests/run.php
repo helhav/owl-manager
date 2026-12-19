@@ -356,6 +356,22 @@ check( false !== strpos( OWLM_Registrations::capacity_error( $cap, 4, 3, 3 ), 'f
 check( '' === OWLM_Registrations::capacity_error( $cap, 4, 6, 3 ), 'överbokad anmälan får ta bort lyftare' );
 check( '' === OWLM_Registrations::capacity_error( $cap, 6, 6, 3 ), 'överbokad anmälan får ändra befintliga' );
 
+echo "\nRekordhållare\n";
+$data = array(
+	'category' => 'masters', 'masters_age' => 45,
+	'rows' => array(
+		array( 'weight_class' => array( 'kind' => 'bounded', 'limit' => 60.0 ), 'snatch' => array( 'kg' => 66.0, 'standard' => false, 'lifter_id' => 503 ), 'clean_and_jerk' => array( 'kg' => 90.5, 'standard' => false, 'lifter_id' => 503 ), 'total' => array( 'kg' => 156.0, 'standard' => true, 'lifter_id' => null ) ),
+		array( 'weight_class' => array( 'kind' => 'open', 'limit' => 110.0 ), 'snatch' => null, 'clean_and_jerk' => null, 'total' => array( 'kg' => 189.0, 'standard' => false, 'lifter_id' => 337 ) ),
+	),
+);
+$h = OWLM_Records::holdings_of( $data );
+check( 3 === count( $h ), 'standardrekord utan innehavare hoppas över' );
+check( array( 503, 'Masters 45', '60 kg', 'ryck', 66.0 ) === $h[0], 'kategori, viktklass och lyft' );
+check( '+110 kg' === $h[2][2], 'öppen klass får plus' );
+check( array( 'Masters 45 60 kg ryck 66, stöt 90,5' ) === OWLM_Records::summarize( array( $h[1], $h[0] ) ), 'sammanfattning i ordningen ryck, stöt, total' );
+check( 'Ungdom' === OWLM_Records::category_label( 'youth' ), 'ungdom på svenska' );
+check( 30 === count( OWLM_Records::queries() ), 'två kön, tre kategorier och tolv mastersklasser' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

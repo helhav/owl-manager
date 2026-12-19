@@ -83,6 +83,10 @@ PB i ryck, stöt och total hämtas från STF:s resultatportal (tavling.tyngdlyft
 
 Listan över anmälda (knappen Anmälda på tävlingen) visar antal per förening och lyftarna per kön, sorterade på anmäld total, med startvikter och tävlings-PB. Födelseår och kontaktuppgifter visas inte. Listan sorteras på total, ryck, stöt, förening eller namn. Sorterad på startvikt byter raderna färg var tionde lyftare (antalet ställs in per tävling) som en ungefärlig bild av grupperna. När körschemat är publicerat blir sidan en startlista med en tabell per grupp och tider. Stängs av per tävling under Översikt över anmälda.
 
+## Rekordhållare i översikten
+
+Översikten över anmälda märker lyftare som innehar svenskt rekord (SR) eller distriktsrekord (DR), med kategori, viktklass och vilka lyft. Rekorden hämtas från STF:s resultatportal (`/api/records`) för senior, junior, ungdom och masters 35–90, i de viktklasser som gäller nu. Distriktsrekord hämtas för lyftarens distrikt från licenslistan, annars föreningens distrikt. Lyftarna matchas mot portalen på licensnummer, annars namn och födelseår. Svaren sparas i 12 timmar och senaste lyckade svar används om portalen inte svarar. Ett svenskt rekord visas inte en gång till som distriktsrekord.
+
 ## Max antal lyftare
 
 Varje tävling har en inställning för hur många lyftare som får plats totalt, 0 betyder ingen gräns. Kortet visar hur många platser som är kvar och byter till Fullt när de är slut. Då försvinner knappen Anmäl lyftare för föreningar som inte har anmält. Föreningar som redan anmält kan ändra sina lyftare och ta bort, men inte lägga till fler. Kontrollen görs både i formuläret och när anmälan sparas. Arrangören påverkas inte av gränsen och kan alltid lägga till lyftare under Anmälda. Gränsen följer med i mallen per tävlingstyp. Den gamla inställningen Max lyftare per förening finns kvar.

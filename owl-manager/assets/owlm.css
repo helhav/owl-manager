@@ -246,3 +246,11 @@
 .owlm-sortbar button[aria-pressed="true"] { background: var(--owlm-accent); border-color: var(--owlm-accent); color: #fff; }
 .owlm-table tr.owlm-band td { background: #eef4fc; }
 .owlm-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; }
+
+/* Rekordhållare i översikten */
+.owlm-rec { display: inline-block; font-size: .7rem; font-weight: 700; line-height: 1; padding: .2em .4em; border-radius: 3px; letter-spacing: .03em; vertical-align: .1em; }
+.owlm-rec--sr { background: #fecc02; color: #1b1b1b; }
+.owlm-rec--dr { background: #006aa7; color: #fff; }
+.owlm-recline { display: block; font-size: .78rem; color: var(--owlm-muted); margin-top: .2rem; line-height: 1.35; }
+.owlm-rec-sum { font-size: .9rem; margin: 0 0 .8rem; }
+.owlm-rec-sum small { display: block; color: var(--owlm-muted); margin-top: .2rem; }

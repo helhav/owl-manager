@@ -1178,7 +1178,9 @@ class OWLM_Frontend {
 		$rows    = array();
 		$clubs   = array();
 		$grouped = false;
-		foreach ( OWLM_Registrations::lifters_for_competition( $c['id'] ) as $l ) {
+		$all     = OWLM_Registrations::lifters_for_competition( $c['id'] );
+		$records = self::overview_records( $all );
+		foreach ( $all as $l ) {
 			$club = '' !== (string) $l->club ? $l->club : ( isset( $entries[ (int) $l->entry_id ] ) ? $entries[ (int) $l->entry_id ]->club : '' );
 			$club = OWLM_Data::nice_name( OWLM_Data::canonical_club( $club ) );
 			$rows[] = array(
@@ -1191,6 +1193,7 @@ class OWLM_Frontend {
 				'pb'      => array( (int) $l->pb_snatch, (int) $l->pb_cj, (int) $l->pb_total ),
 				'ooc'     => (bool) $l->out_of_competition,
 				'session' => (int) ( $l->session_id ?? 0 ),
+				'rec'     => $records[ (int) $l->id ] ?? null,
 			);
 			$clubs[ $club ] = ( $clubs[ $club ] ?? 0 ) + 1;
 			$grouped        = $grouped || ! empty( $l->session_id );
@@ -1215,6 +1218,14 @@ class OWLM_Frontend {
 			return ob_get_clean();
 		}
 		printf( '<p class="owlm-overview-sum"><strong>%d</strong> lyftare från <strong>%d</strong> föreningar</p>', count( $rows ), count( $clubs ) );
+		if ( $records ) {
+			$n = count( $records );
+			printf(
+				'<p class="owlm-rec-sum">%s <span class="owlm-rec owlm-rec--sr">SR</span> svenskt rekord <span class="owlm-rec owlm-rec--dr">DR</span> distriktsrekord<small>Enligt STF:s resultatportal, i de viktklasser som gäller nu.</small></p>',
+				esc_html( sprintf( '%d av lyftarna innehar rekord.', $n ) )
+			);
+		}
+
 		echo '<ul class="owlm-clubcount">';
 		foreach ( $clubs as $club => $n ) {
 			printf( '<li><span>%s</span><strong>%d</strong></li>', esc_html( '' !== $club ? $club : 'Okänd förening' ), (int) $n );
@@ -1295,6 +1306,52 @@ class OWLM_Frontend {
 	 * @param int  $band     Byt färg var n:e rad, 0 = aldrig.
 	 * @param bool $sortable Tabellen sorteras med knapparna ovanför.
 	 */
+	/**
+	 * Rekord för lyftarna i översikten, per lyftar-id. Tomt om portalen inte svarar.
+	 */
+	private static function overview_records( array $lifters ) {
+		if ( ! $lifters || ! apply_filters( 'owlm_show_records', true ) ) {
+			return array();
+		}
+		$in = array();
+		foreach ( $lifters as $l ) {
+			$district = '' !== (string) ( $l->district ?? '' ) ? $l->district : OWLM_Data::district_for_club( (string) $l->club );
+			$in[ (int) $l->id ] = array(
+				'license'    => (string) $l->license,
+				'first'      => (string) $l->first_name,
+				'last'       => (string) $l->last_name,
+				'birth_year' => $l->birth_date ? (int) substr( (string) $l->birth_date, 0, 4 ) : 0,
+				'district'   => (string) $district,
+			);
+		}
+		try {
+			return OWLM_Records::for_lifters( $in );
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+	}
+
+	private static function record_lines( $rec ) {
+		if ( ! $rec ) {
+			return '';
+		}
+		$html = '';
+		foreach ( array( 'sr' => 'SR', 'dr' => 'DR' ) as $key => $short ) {
+			if ( empty( $rec[ $key ] ) ) {
+				continue;
+			}
+			$title = 'sr' === $key ? 'Svenskt rekord' : 'Distriktsrekord' . ( $rec['district'] ? ' ' . $rec['district'] : '' );
+			$html .= sprintf(
+				'<span class="owlm-recline"><span class="owlm-rec owlm-rec--%1$s" title="%2$s">%3$s</span> %4$s</span>',
+				esc_attr( $key ),
+				esc_attr( $title ),
+				esc_html( $short ),
+				esc_html( implode( ' · ', $rec[ $key ] ) )
+			);
+		}
+		return $html;
+	}
+
 	private static function overview_table( array $list, $band, $sortable ) {
 		printf( '<div class="owlm-tablewrap"><table class="owlm-table"%s data-owlm-band="%d">', $sortable ? ' data-owlm-sortable' : '', (int) $band );
 		echo '<thead><tr><th>Namn</th><th>Ryck</th><th>Stöt</th><th>Total</th><th>PB <small>ryck/stöt/total</small></th></tr></thead><tbody>';
@@ -1307,7 +1364,7 @@ class OWLM_Frontend {
 			);
 			$cls = $band && 1 === intdiv( $i, $band ) % 2 ? ' class="owlm-band"' : '';
 			printf(
-				'<tr%s data-name="%s" data-club="%s" data-sn="%d" data-cj="%d" data-total="%d" data-pb="%d"><td><strong>%s</strong>%s<br><small>%s</small></td><td>%s</td><td>%s</td><td><strong>%s</strong></td><td class="owlm-pbcell">%s</td></tr>',
+				'<tr%s data-name="%s" data-club="%s" data-sn="%d" data-cj="%d" data-total="%d" data-pb="%d"><td><strong>%s</strong>%s<br><small>%s</small>%s</td><td>%s</td><td>%s</td><td><strong>%s</strong></td><td class="owlm-pbcell">%s</td></tr>',
 				$cls, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fast sträng.
 				esc_attr( $r['name'] ),
 				esc_attr( $r['club'] ),
@@ -1318,6 +1375,7 @@ class OWLM_Frontend {
 				esc_html( $r['name'] ),
 				$r['ooc'] ? ' <span class="owlm-badge">Utom tävlan</span>' : '',
 				esc_html( $r['club'] ),
+				self::record_lines( $r['rec'] ?? null ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escapad i record_lines.
 				$r['sn'] ? (int) $r['sn'] : '–',
 				$r['cj'] ? (int) $r['cj'] : '–',
 				$r['sn'] && $r['cj'] ? (int) $r['total'] : '–',
