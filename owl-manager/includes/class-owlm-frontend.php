@@ -1045,6 +1045,17 @@ class OWLM_Frontend {
 			if ( $full ) {
 				$errors[] = $full;
 			}
+			$errors = array_merge(
+				$errors,
+				OWLM_Registrations::duplicate_errors(
+					$lifters,
+					$officials,
+					OWLM_Registrations::lifters_for_competition( $competition_id ),
+					OWLM_Registrations::officials_for_competition( $competition_id ),
+					OWLM_Registrations::entries_for_competition( $competition_id ),
+					$own ? (int) $own->id : 0
+				)
+			);
 		}
 		if ( '' === $entry_data['club'] ) {
 			$errors[] = 'Välj vilken förening ni anmäler för.';

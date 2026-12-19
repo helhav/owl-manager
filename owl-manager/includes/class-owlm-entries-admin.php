@@ -320,10 +320,27 @@ class OWLM_Entries_Admin {
 			return;
 		}
 		echo '<table class="widefat striped"><thead><tr><th>Namn</th><th>Förening</th><th>Licens</th><th>Född</th><th>Kön</th><th>Klass</th><th style="text-align:right">Ryck</th><th style="text-align:right">Stöt</th><th style="text-align:right">Total</th><th>PB r/s/t</th><th>Coach</th><th>Distrikt</th><th>Notering</th></tr></thead><tbody>';
+		$where = array();
+		foreach ( $lifters as $x ) {
+			$k = OWLM_Registrations::person_key( $x->license, $x->first_name, $x->last_name, $x->birth_date );
+			if ( '' !== $k ) {
+				$where[ $k ][ (int) $x->entry_id ] = true;
+			}
+		}
 		foreach ( $rows as $l ) {
 			$entry = $by_id[ (int) $l->entry_id ] ?? null;
 			$club  = $l->club ? $l->club : ( $entry ? $entry->club : '' );
 			$note  = array();
+			$key   = OWLM_Registrations::person_key( $l->license, $l->first_name, $l->last_name, $l->birth_date );
+			if ( '' !== $key && count( $where[ $key ] ?? array() ) > 1 ) {
+				$others = array();
+				foreach ( array_keys( $where[ $key ] ) as $eid ) {
+					if ( $eid !== (int) $l->entry_id && isset( $by_id[ $eid ] ) ) {
+						$others[] = $by_id[ $eid ]->club . ( $by_id[ $eid ]->contact_name ? ' (' . $by_id[ $eid ]->contact_name . ')' : '' );
+					}
+				}
+				$note[] = 'Dubblett, anmäld även av ' . implode( ', ', $others );
+			}
 			if ( $entry && $l->club && OWLM_Data::fold( $l->club ) !== OWLM_Data::fold( $entry->club ) ) {
 				$note[] = 'Anmäld av ' . $entry->club;
 			}

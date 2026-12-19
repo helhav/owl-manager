@@ -551,6 +551,87 @@ class OWLM_Registrations {
 	}
 
 	/**
+	 * Nyckel för att känna igen samma lyftare i olika anmälningar: licensnummer,
+	 * annars namn och födelseår.
+	 */
+	public static function person_key( $license, $first, $last, $birth ) {
+		$license = OWLM_Licenses::normalize( (string) $license );
+		if ( '' !== $license ) {
+			return 'lic:' . $license;
+		}
+		$name = OWLM_Data::fold( $first . ' ' . $last );
+		return '' !== $name ? 'namn:' . $name . ':' . substr( (string) $birth, 0, 4 ) : '';
+	}
+
+	/**
+	 * Lyftare och domare som redan finns i en annan anmälan till samma tävling.
+	 *
+	 * @param array    $lifters       Lyftarna som ska sparas (rensade).
+	 * @param array    $officials     Domarna som ska sparas (rensade).
+	 * @param object[] $old_lifters   Alla lyftare i tävlingen.
+	 * @param object[] $old_officials Alla domare i tävlingen.
+	 * @param object[] $entries       Alla anmälningar i tävlingen.
+	 * @param int      $own_entry     Anmälan som sparas, räknas inte som dubblett.
+	 * @return string[] Felmeddelanden.
+	 */
+	public static function duplicate_errors( array $lifters, array $officials, array $old_lifters, array $old_officials, array $entries, $own_entry ) {
+		$by_id = array();
+		foreach ( $entries as $e ) {
+			$by_id[ (int) $e->id ] = $e;
+		}
+		$who = static function ( $entry_id ) use ( $by_id ) {
+			$e = $by_id[ (int) $entry_id ] ?? null;
+			if ( ! $e ) {
+				return 'en annan förening';
+			}
+			$name = trim( (string) $e->contact_name );
+			return $e->club . ( '' !== $name ? ' (anmäld av ' . $name . ')' : '' );
+		};
+		$persons = array();
+		$judges  = array();
+		foreach ( $old_lifters as $l ) {
+			if ( (int) $l->entry_id === (int) $own_entry ) {
+				continue;
+			}
+			$k = self::person_key( $l->license, $l->first_name, $l->last_name, $l->birth_date );
+			if ( '' !== $k ) {
+				$persons[ $k ] = (int) $l->entry_id;
+			}
+			$d = OWLM_Judges::digits( $l->judge_nr ?? '' );
+			if ( '' !== $d ) {
+				$judges[ $d ] = (int) $l->entry_id;
+			}
+		}
+		foreach ( $old_officials as $o ) {
+			$d = OWLM_Judges::digits( $o->judge_nr );
+			if ( '' !== $d && (int) $o->entry_id !== (int) $own_entry ) {
+				$judges[ $d ] = (int) $o->entry_id;
+			}
+		}
+		$errors = array();
+		$msg    = '%s är redan anmäld till tävlingen av %s. Ta bort %s ur listan, eller kontakta arrangören om det är fel.';
+		foreach ( $lifters as $l ) {
+			$k    = self::person_key( $l['license'], $l['first_name'], $l['last_name'], $l['birth_date'] );
+			$name = trim( $l['first_name'] . ' ' . $l['last_name'] );
+			if ( '' !== $k && isset( $persons[ $k ] ) ) {
+				$errors[] = sprintf( $msg, $name, $who( $persons[ $k ] ), 'lyftaren' );
+				continue;
+			}
+			$d = OWLM_Judges::digits( $l['judge_nr'] ?? '' );
+			if ( '' !== $d && isset( $judges[ $d ] ) ) {
+				$errors[] = sprintf( '%s är redan anmäld som domare av %s. Ta bort domarnumret, eller kontakta arrangören om det är fel.', $name, $who( $judges[ $d ] ) );
+			}
+		}
+		foreach ( $officials as $o ) {
+			$d = OWLM_Judges::digits( $o['judge_nr'] ?? '' );
+			if ( '' !== $d && isset( $judges[ $d ] ) ) {
+				$errors[] = sprintf( $msg, trim( $o['first_name'] . ' ' . $o['last_name'] ), $who( $judges[ $d ] ), 'domaren' );
+			}
+		}
+		return $errors;
+	}
+
+	/**
 	 * Tar bort en hel anmälan med lyftare och domare. Betalningar i WooCommerce rörs inte.
 	 *
 	 * @return array array( lyftare, domare ) som togs bort, eller tom array om anmälan saknas.

@@ -383,6 +383,23 @@ check( 'hej@stockholmtyngdlyftning.se' === OWLM_Account::mail_from( 'wordpress@s
 update_option( 'woocommerce_email_from_address', 'info@gmail.com' );
 check( 'wordpress@stockholmtyngdlyftning.se' === OWLM_Account::mail_from( 'wordpress@stockholmtyngdlyftning.se' ), 'adress på annan domän används inte' );
 
+echo "\nDubbelanmälan\n";
+$ents = array( (object) array( 'id' => 1, 'club' => 'Spårvägens TLK', 'contact_name' => 'Kalle Coach' ), (object) array( 'id' => 2, 'club' => 'Spårvägens TLK', 'contact_name' => 'Anna Lyftare' ) );
+$old_l = array(
+	(object) array( 'entry_id' => 1, 'license' => '12345', 'first_name' => 'Anna', 'last_name' => 'Lyftare', 'birth_date' => '1990-01-01', 'judge_nr' => '' ),
+	(object) array( 'entry_id' => 1, 'license' => '', 'first_name' => 'Bo', 'last_name' => 'Utan', 'birth_date' => '1985-03-03', 'judge_nr' => 'D-401' ),
+);
+$old_o = array( (object) array( 'entry_id' => 1, 'judge_nr' => 'F-200' ) );
+$new_l = array( array( 'license' => '12345', 'first_name' => 'Anna', 'last_name' => 'Lyftare', 'birth_date' => '1990-01-01', 'judge_nr' => '' ) );
+$err = OWLM_Registrations::duplicate_errors( $new_l, array(), $old_l, $old_o, $ents, 2 );
+check( 1 === count( $err ) && false !== strpos( $err[0], 'Spårvägens TLK (anmäld av Kalle Coach)' ), 'samma licens i annan anmälan stoppas med förening och namn' );
+check( array() === OWLM_Registrations::duplicate_errors( $new_l, array(), $old_l, $old_o, $ents, 1 ), 'egen anmälan räknas inte' );
+$err = OWLM_Registrations::duplicate_errors( array( array( 'license' => '', 'first_name' => 'bo', 'last_name' => 'utan ', 'birth_date' => '1985-12-12', 'judge_nr' => '' ) ), array(), $old_l, $old_o, $ents, 2 );
+check( 1 === count( $err ), 'utan licens känns igen på namn och födelseår' );
+check( array() === OWLM_Registrations::duplicate_errors( array( array( 'license' => '999', 'first_name' => 'Cia', 'last_name' => 'Ny', 'birth_date' => '2000-01-01', 'judge_nr' => '' ) ), array(), $old_l, $old_o, $ents, 2 ), 'olika personer från samma förening går bra' );
+$err = OWLM_Registrations::duplicate_errors( array(), array( array( 'first_name' => 'Bo', 'last_name' => 'Utan', 'judge_nr' => '401' ), array( 'first_name' => 'Eva', 'last_name' => 'Domare', 'judge_nr' => 'F-200' ) ), $old_l, $old_o, $ents, 2 );
+check( 2 === count( $err ), 'domare känns igen på domarnummer, även lyftare som dömer' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

@@ -49,6 +49,10 @@ Under Tävlingsanmälan → Körschema väljer man tävling och fyller i när f�
 
 OWLCMS-filen får då ett andra blad, Sessions, med grupper, tider och funktionärer i OWLCMS egna kolumner, och lyftarna får sin grupp i kolumnen Session. Provläst i OWLCMS 68.0.5: grupper, tider, domare och gruppindelning kommer in. Körschemat kan också laddas ner som Excel med flikarna Körschema, Domare, Klovare, Lyftare och Kontakter.
 
+## Dubbelanmälan
+
+En lyftare kan bara vara anmäld en gång per tävling. Försöker en annan anmälan lägga till samma person stoppas den med ett besked om vilken förening och vem som redan har anmält lyftaren. Lyftare känns igen på licensnummer, och utan licens på namn och födelseår. Domare känns igen på domarnummer, även lyftare som dömer. Flera konton från samma förening går bra så länge de anmäler olika personer. Arrangören stoppas inte, och under Anmälda > Lyftare märks dubbletter med "Dubblett, anmäld även av …".
+
 ## Föreningskonton
 
 Föreningen loggar in eller skapar konto direkt på anmälningssidan. Förening är obligatorisk och väljs ur listan under Föreningar och distrikt i inställningarna, med "Annan förening" som reserv. Stavningen rättas till listans namn, utan att gå via wp-login eller WooCommerce. Inloggad ser man en rad överst med Mina anmälningar och Logga ut. Mina anmälningar finns på anmälningssidan med `?owlm_mina=1`.
