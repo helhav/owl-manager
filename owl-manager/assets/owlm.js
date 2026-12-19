@@ -62,6 +62,7 @@
 	var officialTpl = form.querySelector('[data-owlm-official-template]');
 	var paid = parseInt(form.getAttribute('data-paid'), 10) || 0;
 	var counter = Date.now();
+	var startCount = null;
 
 	function addRow(container, template, focusSelector) {
 		if (!container || !template) {
@@ -110,8 +111,28 @@
 			submit.textContent = (due > 0 && cfg.price > 0) ? 'Spara och gå till betalning' : 'Spara anmälan';
 		}
 		var add = form.querySelector('[data-owlm-add]');
-		if (add && cfg.max > 0) {
-			add.hidden = count >= cfg.max;
+		if (add) {
+			var limit = cfg.max > 0 ? cfg.max : Infinity;
+			if (typeof cfg.room === 'number' && cfg.room >= 0) {
+				limit = Math.min(limit, cfg.room);
+			}
+			add.hidden = count >= limit;
+		}
+		var roomMsg = form.querySelector('[data-owlm-room-msg]');
+		if (roomMsg && typeof cfg.room === 'number' && cfg.room >= 0) {
+			if (startCount === null) {
+				startCount = count;
+			}
+			var free = Math.max(0, cfg.room - count);
+			var cap = roomMsg.getAttribute('data-cap');
+			var wasFull = cfg.room - startCount <= 0;
+			roomMsg.textContent = free
+				? 'Du kan lägga till ' + free + ' lyftare till. Tävlingen tar emot ' + cap + ' lyftare.'
+				: (wasFull
+					? 'Fler lyftare får inte plats. Tävlingen tar emot ' + cap + ' lyftare.'
+					: 'Nu har ni tagit de sista platserna. Tävlingen tar emot ' + cap + ' lyftare.');
+			roomMsg.classList.toggle('owlm-spots--full', !free && wasFull);
+			roomMsg.classList.toggle('owlm-spots--few', !free && !wasFull);
 		}
 	}
 

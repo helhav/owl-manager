@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'OWLM_VERSION', '0.14.0' );
+define( 'OWLM_VERSION', '0.15.0' );
 define( 'OWLM_FILE', __FILE__ );
 define( 'OWLM_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OWLM_URL', plugin_dir_url( __FILE__ ) );

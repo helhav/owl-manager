@@ -68,6 +68,40 @@ class OWLM_Registrations {
 	}
 
 	/**
+	 * Lediga platser i tävlingen, eller null om det inte finns någon gräns.
+	 * Med $entry_id räknas den anmälans egna lyftare som lediga, så att svaret
+	 * blir hur många lyftare den anmälan får ha totalt.
+	 */
+	public static function spots_left( array $competition, $entry_id = 0 ) {
+		$cap = (int) ( $competition['capacity'] ?? 0 );
+		if ( $cap <= 0 ) {
+			return null;
+		}
+		$taken = self::count_lifters( $competition['id'] );
+		if ( $entry_id ) {
+			$taken -= count( self::get_lifters( $entry_id ) );
+		}
+		return max( 0, $cap - $taken );
+	}
+
+	/**
+	 * Kontrollerar att en anmälan med $wanted lyftare ryms. En anmälan som redan
+	 * har fler än vad som ryms får behålla dem men inte lägga till nya.
+	 *
+	 * @return string Felmeddelande, eller tom sträng om det är ok.
+	 */
+	public static function capacity_error( array $competition, $wanted, $current, $room ) {
+		if ( null === $room || $wanted <= $current || $wanted <= $room ) {
+			return '';
+		}
+		$free = max( 0, $room - $current );
+		if ( ! $free ) {
+			return sprintf( 'Tävlingen är fullt bokad med %d lyftare. Det går inte att lägga till fler.', (int) $competition['capacity'] );
+		}
+		return sprintf( 'Det finns bara %1$d %2$s kvar i tävlingen. Ta bort %3$d lyftare innan du sparar.', $free, 1 === $free ? 'plats' : 'platser', $wanted - $room );
+	}
+
+	/**
 	 * Skapar anmälan om den saknas och uppdaterar föreningsuppgifterna.
 	 */
 	public static function upsert_entry( $competition_id, $user_id, array $data ) {

@@ -25,6 +25,7 @@ class OWLM_Competitions {
 		'deadline'    => '',
 		'team_types'  => '1',
 		'max_lifters' => '0',
+		'capacity'    => '0',
 		'judge_discount' => '0',
 		'officials'   => '1',
 		'whatsapp'    => '',
@@ -36,7 +37,7 @@ class OWLM_Competitions {
 	);
 
 	/** Fält som följer med i en mall per tävlingstyp. Datum och status är unika per tävling. */
-	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'judge_discount', 'officials', 'whatsapp', 'team_types', 'show_entries', 'band_size', 'lunch', 'lunch_options', 'allergy_options' );
+	const TEMPLATE_FIELDS = array( 'weight_mode', 'city', 'site', 'organizer', 'price', 'max_lifters', 'capacity', 'judge_discount', 'officials', 'whatsapp', 'team_types', 'show_entries', 'band_size', 'lunch', 'lunch_options', 'allergy_options' );
 
 	const TEMPLATE_OPTION = 'owlm_kind_templates';
 
@@ -132,6 +133,7 @@ class OWLM_Competitions {
 		}
 		$c['price']       = (float) $c['price'];
 		$c['max_lifters']    = (int) $c['max_lifters'];
+		$c['capacity']       = (int) $c['capacity'];
 		$c['judge_discount'] = (float) $c['judge_discount'];
 		$c['test']           = (bool) get_post_meta( $post->ID, '_owlm_test', true );
 		return $c;
@@ -283,6 +285,13 @@ class OWLM_Competitions {
 				</td>
 			</tr>
 			<tr>
+				<th><label for="owlm_capacity">Max antal lyftare i tävlingen</label></th>
+				<td>
+					<input type="number" min="0" step="1" name="owlm[capacity]" id="owlm_capacity" value="<?php echo esc_attr( $c['capacity'] ); ?>"> <span class="description">0 = ingen gräns</span>
+					<p class="description">Hur många som får plats totalt. Föreningarna ser hur många platser som är kvar, och när det är fullt går det inte att lägga till fler. Du kan alltid lägga till lyftare själv under Anmälda.</p>
+				</td>
+			</tr>
+			<tr>
 				<th><label for="owlm_max_lifters">Max lyftare per förening</label></th>
 				<td><input type="number" min="0" step="1" name="owlm[max_lifters]" id="owlm_max_lifters" value="<?php echo esc_attr( $c['max_lifters'] ); ?>"> <span class="description">0 = ingen gräns</span></td>
 			</tr>
@@ -397,6 +406,7 @@ class OWLM_Competitions {
 			'deadline'    => self::clean_date( $in['deadline'] ?? '' ),
 			'team_types'  => empty( $in['team_types'] ) ? '0' : '1',
 			'max_lifters' => (string) max( 0, (int) ( $in['max_lifters'] ?? 0 ) ),
+			'capacity'    => (string) max( 0, (int) ( $in['capacity'] ?? 0 ) ),
 			'judge_discount' => (string) max( 0, (float) ( $in['judge_discount'] ?? 0 ) ),
 			'officials'   => empty( $in['officials'] ) ? '0' : '1',
 			'whatsapp'    => esc_url_raw( $in['whatsapp'] ?? '' ),
@@ -450,6 +460,9 @@ class OWLM_Competitions {
 			echo esc_html( OWLM_Data::statuses()[ $c['status'] ] ?? '' );
 		} elseif ( 'owlm_lifters' === $col ) {
 			echo (int) OWLM_Registrations::count_lifters( $post_id );
+			if ( $c['capacity'] > 0 ) {
+				echo ' / ' . (int) $c['capacity'];
+			}
 		}
 	}
 }

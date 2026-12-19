@@ -26,6 +26,10 @@
 .owlm-badge--ok { color: var(--owlm-ok); border-color: currentColor; background: transparent; }
 .owlm-badge--warn { color: var(--owlm-warn); border-color: currentColor; background: transparent; }
 .owlm-badge--muted { color: var(--owlm-muted); }
+.owlm-badge--full { color: #b32d2e; border-color: currentColor; background: transparent; }
+.owlm-spots { margin: .3em 0 .6em; font-size: .9em; color: var(--owlm-muted); }
+.owlm-spots--few { color: #9a6700; font-weight: 600; }
+.owlm-spots--full { color: #b32d2e; font-weight: 600; }
 
 .owlm-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 44px; padding: .55rem 1.1rem; border-radius: 8px; border: 1px solid var(--owlm-border); background: #fff; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 .owlm-btn:hover { border-color: var(--owlm-accent); }

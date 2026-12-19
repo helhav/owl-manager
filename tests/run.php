@@ -347,6 +347,15 @@ check( array( 1 ) === OWLM_Results::match( $idx, 'STF000843', 'Annat', 'Namn', 0
 check( array() === OWLM_Results::match( $idx, '', 'Aaron', 'Norrbom', 0 ), 'namn utan födelseår matchar inte' );
 check( array( 3 ) === OWLM_Results::match( $idx, '', 'Aaron', 'Norrbom', 1980 ), 'namn och födelseår' );
 
+echo "\nMax antal lyftare i tävlingen\n";
+$cap = array( 'capacity' => 40 );
+check( '' === OWLM_Registrations::capacity_error( $cap, 5, 0, null ), 'ingen gräns släpper igenom' );
+check( '' === OWLM_Registrations::capacity_error( $cap, 5, 2, 5 ), 'ryms precis' );
+check( false !== strpos( OWLM_Registrations::capacity_error( $cap, 6, 2, 5 ), 'bara 3 platser kvar' ), 'för många nya ger antal kvar' );
+check( false !== strpos( OWLM_Registrations::capacity_error( $cap, 4, 3, 3 ), 'fullt bokad med 40' ), 'fullt när inget är ledigt' );
+check( '' === OWLM_Registrations::capacity_error( $cap, 4, 6, 3 ), 'överbokad anmälan får ta bort lyftare' );
+check( '' === OWLM_Registrations::capacity_error( $cap, 6, 6, 3 ), 'överbokad anmälan får ändra befintliga' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

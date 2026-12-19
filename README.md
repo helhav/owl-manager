@@ -83,6 +83,10 @@ PB i ryck, stöt och total hämtas från STF:s resultatportal (tavling.tyngdlyft
 
 Listan över anmälda (knappen Anmälda på tävlingen) visar antal per förening och lyftarna per kön, sorterade på anmäld total, med startvikter och tävlings-PB. Födelseår och kontaktuppgifter visas inte. Listan sorteras på total, ryck, stöt, förening eller namn. Sorterad på startvikt byter raderna färg var tionde lyftare (antalet ställs in per tävling) som en ungefärlig bild av grupperna. När körschemat är publicerat blir sidan en startlista med en tabell per grupp och tider. Stängs av per tävling under Översikt över anmälda.
 
+## Max antal lyftare
+
+Varje tävling har en inställning för hur många lyftare som får plats totalt, 0 betyder ingen gräns. Kortet visar hur många platser som är kvar och byter till Fullt när de är slut. Då försvinner knappen Anmäl lyftare för föreningar som inte har anmält. Föreningar som redan anmält kan ändra sina lyftare och ta bort, men inte lägga till fler. Kontrollen görs både i formuläret och när anmälan sparas. Arrangören påverkas inte av gränsen och kan alltid lägga till lyftare under Anmälda. Gränsen följer med i mallen per tävlingstyp. Den gamla inställningen Max lyftare per förening finns kvar.
+
 ## Lunch till domarna
 
 Domare och lyftare som dömer väljer lunch och kryssar i allergier när föreningen anmäler dem. Lunchalternativen och allergierna ställer du in per tävling under Lunch till domarna, ett alternativ per rad. Standard är Kyckling, Lax, Vegetariskt och Veganskt, med Gluten och Laktos att kryssa i. Det finns också en ruta för andra allergier. Under Anmälda, fliken Domare, syns antal per lunch och vilka som har allergier. Domarfilen har kolumnerna Lunch och Allergier och ett eget blad Lunch att beställa från.

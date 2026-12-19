@@ -77,6 +77,7 @@ class OWLM_Frontend {
 			$data['price']  = $competition['price'];
 			$data['mode']   = $competition['weight_mode'];
 			$data['max']    = $competition['max_lifters'];
+			$data['room']   = isset( $competition['room'] ) && null !== $competition['room'] ? (int) $competition['room'] : -1;
 			$data['classes'] = array(
 				'M' => array_map( 'strval', array_keys( OWLM_Data::weight_classes( 'M', $youth ) ) ),
 				'F' => array_map( 'strval', array_keys( OWLM_Data::weight_classes( 'F', $youth ) ) ),
@@ -309,15 +310,28 @@ class OWLM_Frontend {
 		if ( $c['price'] > 0 ) {
 			printf( '<span class="owlm-badge">%s kr/lyftare</span>', esc_html( self::money( $c['price'] ) ) );
 		}
-		echo $open ? '<span class="owlm-badge owlm-badge--ok">Öppen</span>' : '<span class="owlm-badge owlm-badge--muted">Stängd för ändringar</span>';
+		$left = OWLM_Registrations::spots_left( $c );
+		$full = $open && 0 === $left;
+		if ( $full ) {
+			echo '<span class="owlm-badge owlm-badge--full">Fullt</span>';
+		} else {
+			echo $open ? '<span class="owlm-badge owlm-badge--ok">Öppen</span>' : '<span class="owlm-badge owlm-badge--muted">Stängd för ändringar</span>';
+		}
 		echo '</p>';
+		if ( $open && null !== $left ) {
+			printf(
+				'<p class="owlm-spots%s">%s</p>',
+				$full ? ' owlm-spots--full' : ( $left <= max( 5, (int) ceil( $c['capacity'] * 0.1 ) ) ? ' owlm-spots--few' : '' ),
+				esc_html( $full ? sprintf( 'Alla %d platser är tagna', $c['capacity'] ) : sprintf( '%d av %d platser kvar', $left, $c['capacity'] ) )
+			);
+		}
 		if ( $c['deadline'] ) {
 			printf( '<p class="owlm-meta">Sista anmälningsdag %s</p>', esc_html( date_i18n( 'j F Y', strtotime( $c['deadline'] ) ) ) );
 		}
 		echo '<p class="owlm-actions">';
 		if ( $entry ) {
 			printf( '<a class="owlm-btn" href="%s">%s</a>', esc_url( self::form_url( $c['id'] ) ), $open ? 'Visa och ändra anmälan' : 'Visa anmälan' );
-		} elseif ( $open ) {
+		} elseif ( $open && ! $full ) {
 			printf( '<a class="owlm-btn owlm-btn--primary" href="%s">Anmäl lyftare</a>', esc_url( self::form_url( $c['id'] ) ) );
 		}
 		if ( self::can_see_overview( $c, get_current_user_id() ) ) {
@@ -336,10 +350,10 @@ class OWLM_Frontend {
 			}
 			return $html;
 		}
-		self::enqueue( $c );
-
 		$user_id = get_current_user_id();
 		$entry   = OWLM_Registrations::get_entry( $c['id'], $user_id );
+		$room    = self::is_organizer() ? null : OWLM_Registrations::spots_left( $c, $entry ? $entry->id : 0 );
+		self::enqueue( $c + array( 'room' => $room ) );
 		self::$midday = OWLM_Schedule::settings( $c['id'] )['midday'];
 		self::$lunch  = OWLM_Data::lunch_config( $c );
 		$open    = OWLM_Competitions::is_open( $c );
@@ -369,7 +383,7 @@ class OWLM_Frontend {
 			$officials = $p['officials'] ?? array();
 			$posted    = true;
 		}
-		if ( ! $lifters && $open ) {
+		if ( ! $lifters && $open && 0 !== $room ) {
 			$lifters = array( array() );
 		}
 
@@ -431,6 +445,20 @@ class OWLM_Frontend {
 				<fieldset class="owlm-section">
 					<legend>Lyftare</legend>
 					<p class="owlm-hint">Skriv licensnumret så fylls namn och födelsedatum i från STF:s licenslista.</p>
+					<?php
+					if ( $open && null !== $room ) :
+						$free = max( 0, $room - count( $lifters ) );
+						?>
+						<p class="owlm-spots<?php echo $free ? '' : ' owlm-spots--full'; ?>" data-owlm-room-msg data-cap="<?php echo (int) $c['capacity']; ?>">
+							<?php
+							echo esc_html(
+								$free
+									? sprintf( 'Du kan lägga till %d lyftare till. Tävlingen tar emot %d lyftare.', $free, $c['capacity'] )
+									: sprintf( 'Fler lyftare får inte plats. Tävlingen tar emot %d lyftare.', $c['capacity'] )
+							);
+							?>
+						</p>
+					<?php endif; ?>
 					<?php if ( $open && $lifters && ! empty( $lifters[0]['id'] ) ) : ?>
 						<p class="owlm-pb-all"><button type="button" class="owlm-btn" data-owlm-pb-all>Hämta PB och senaste startvikter för alla</button> <small data-owlm-pb-all-msg>Från STF:s resultat på tavling.tyngdlyftning.com. PB fylls i, startvikterna visas som förslag. Kontrollera och tryck Spara.</small></p>
 					<?php endif; ?>
@@ -1009,6 +1037,15 @@ class OWLM_Frontend {
 		}
 
 		$errors = array();
+		if ( ! self::is_organizer() ) {
+			$own   = OWLM_Registrations::get_entry( $competition_id, $user_id );
+			$room  = OWLM_Registrations::spots_left( $c, $own ? $own->id : 0 );
+			$have  = $own ? count( OWLM_Registrations::get_lifters( $own->id ) ) : 0;
+			$full  = OWLM_Registrations::capacity_error( $c, count( $lifters ), $have, $room );
+			if ( $full ) {
+				$errors[] = $full;
+			}
+		}
 		if ( '' === $entry_data['club'] ) {
 			$errors[] = 'Välj vilken förening ni anmäler för.';
 		}
@@ -1306,6 +1343,11 @@ class OWLM_Frontend {
 			),
 			self::list_url()
 		);
+	}
+
+	/** Arrangören (den som får exportera) påverkas inte av gränsen för antal lyftare. */
+	private static function is_organizer() {
+		return current_user_can( OWLM_Export::capability() );
 	}
 
 	private static function can_preview() {
