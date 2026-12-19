@@ -287,3 +287,5 @@
 	.owlm-lifter--compact > .owlm-lifter__meta { margin: 0 0 .4rem; }
 	.owlm-grid--compact { max-width: 480px; }
 }
+.owlm-clubcount li { align-items: flex-start; }
+.owlm-clubteams { display: block; font-size: .78rem; color: var(--owlm-muted); margin-top: .1rem; line-height: 1.3; }

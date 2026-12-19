@@ -1237,9 +1237,32 @@ class OWLM_Frontend {
 			);
 		}
 
+		// Lag som varje förening har anmält, i samma ordning som i inställningarna.
+		$club_teams = array();
+		if ( '1' === (string) $c['team_types'] ) {
+			$types = OWLM_Data::team_types();
+			foreach ( $entries as $e ) {
+				$key = OWLM_Data::nice_name( OWLM_Data::canonical_club( (string) $e->club ) );
+				foreach ( array_filter( explode( ',', (string) $e->team_types ) ) as $t ) {
+					if ( isset( $types[ $t ] ) ) {
+						$club_teams[ $key ][ $t ] = true;
+					}
+				}
+			}
+			foreach ( $club_teams as $key => $set ) {
+				$club_teams[ $key ] = array_values( array_intersect_key( $types, $set ) );
+			}
+		}
+
 		echo '<ul class="owlm-clubcount">';
 		foreach ( $clubs as $club => $n ) {
-			printf( '<li><span>%s</span><strong>%d</strong></li>', esc_html( '' !== $club ? $club : 'Okänd förening' ), (int) $n );
+			$teams = $club_teams[ $club ] ?? array();
+			printf(
+				'<li><span>%s%s</span><strong>%d</strong></li>',
+				esc_html( '' !== $club ? $club : 'Okänd förening' ),
+				$teams ? '<small class="owlm-clubteams">Lag: ' . esc_html( implode( ', ', $teams ) ) . '</small>' : '',
+				(int) $n
+			);
 		}
 		echo '</ul>';
 
