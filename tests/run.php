@@ -374,6 +374,15 @@ check( array( 'Masters 45 60 kg ryck 66 (26 sep 2026, Serie 4), stöt 90,5 (24 o
 check( 'Ungdom' === OWLM_Records::category_label( 'youth' ), 'ungdom på svenska' );
 check( 30 === count( OWLM_Records::queries() ), 'två kön, tre kategorier och tolv mastersklasser' );
 
+echo "\nAvsändare på mejl\n";
+update_option( 'blogname', 'Stockholms Tyngdlyftningsförbund' );
+update_option( 'admin_email', 'hej@stockholmtyngdlyftning.se' );
+check( 'Stockholms Tyngdlyftningsförbund' === OWLM_Account::mail_from_name( 'WordPress' ), 'sajtens namn i stället för WordPress' );
+check( 'Butiken' === OWLM_Account::mail_from_name( 'Butiken' ), 'annat avsändarnamn lämnas orört' );
+check( 'hej@stockholmtyngdlyftning.se' === OWLM_Account::mail_from( 'wordpress@stockholmtyngdlyftning.se' ), 'adress på samma domän' );
+update_option( 'woocommerce_email_from_address', 'info@gmail.com' );
+check( 'wordpress@stockholmtyngdlyftning.se' === OWLM_Account::mail_from( 'wordpress@stockholmtyngdlyftning.se' ), 'adress på annan domän används inte' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

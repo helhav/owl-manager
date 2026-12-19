@@ -30,6 +30,9 @@ function sanitize_email( $text ) {
 function sanitize_text_field( $text ) {
 	return trim( strip_tags( (string) $text ) );
 }
+function wp_specialchars_decode( $text ) {
+	return html_entity_decode( (string) $text, ENT_QUOTES );
+}
 function sanitize_file_name( $name ) {
 	return $name;
 }

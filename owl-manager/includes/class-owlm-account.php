@@ -21,6 +21,33 @@ class OWLM_Account {
 	public static function init() {
 		add_action( 'template_redirect', array( __CLASS__, 'handle_post' ), 5 );
 		add_action( 'owlm_entry_saved', array( __CLASS__, 'send_confirmation' ), 10, 3 );
+		add_filter( 'wp_mail_from_name', array( __CLASS__, 'mail_from_name' ) );
+		add_filter( 'wp_mail_from', array( __CLASS__, 'mail_from' ) );
+	}
+
+	/** Mejl från sajten ska komma från förbundet, inte från "WordPress". */
+	public static function mail_from_name( $name ) {
+		if ( 'WordPress' !== $name ) {
+			return $name;
+		}
+		$site = wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
+		return '' !== $site ? $site : $name;
+	}
+
+	/**
+	 * Byt WordPress standardavsändare (wordpress@domän) mot butikens avsändare,
+	 * men bara om den ligger på samma domän, så att mejlen inte hamnar som skräp.
+	 */
+	public static function mail_from( $email ) {
+		if ( 0 !== strpos( (string) $email, 'wordpress@' ) ) {
+			return $email;
+		}
+		$from = sanitize_email( (string) get_option( 'woocommerce_email_from_address', '' ) );
+		if ( '' === $from ) {
+			$from = sanitize_email( (string) get_option( 'admin_email', '' ) );
+		}
+		$domain = strtolower( substr( strrchr( $email, '@' ), 1 ) );
+		return ( $from && strtolower( substr( strrchr( $from, '@' ), 1 ) ) === $domain ) ? $from : $email;
 	}
 
 	/** Felkoder som kan stå i adressen. Bara koder, aldrig det användaren skrev. */
