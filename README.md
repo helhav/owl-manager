@@ -53,6 +53,10 @@ OWLCMS-filen får då ett andra blad, Sessions, med grupper, tider och funktion�
 
 En lyftare kan bara vara anmäld en gång per tävling. Försöker en annan anmälan lägga till samma person stoppas den med ett besked om vilken förening och vem som redan har anmält lyftaren. Lyftare känns igen på licensnummer, och utan licens på namn och födelseår. Domare känns igen på domarnummer, även lyftare som dömer. Flera konton från samma förening går bra så länge de anmäler olika personer. Arrangören stoppas inte, och under Anmälda > Lyftare märks dubbletter med "Dubblett, anmäld även av …".
 
+## Verifikat för bokföringen
+
+Under Anmälda finns knappen Verifikat för bokföringen. Den ger en Excel-fil per tävling med tre blad: Verifikat (intäkt, återbetalt, avgift till Stripe och netto till bankkontot), Betalningar (en rad per order med datum, ordernummer, förening, antal lyftare, belopp, avgift och netto) och Per förening (anmälda lyftare, betalda platser, obetalda och betalt belopp). Avgiften hämtas från WooPayments på varje order. Kolumnen Tävlade fylls i för hand efter tävlingen.
+
 ## Föreningskonton
 
 Föreningen loggar in eller skapar konto direkt på anmälningssidan. Förening är obligatorisk och väljs ur listan under Föreningar och distrikt i inställningarna, med "Annan förening" som reserv. Stavningen rättas till listans namn, utan att gå via wp-login eller WooCommerce. Inloggad ser man en rad överst med Mina anmälningar och Logga ut. Mina anmälningar finns på anmälningssidan med `?owlm_mina=1`.

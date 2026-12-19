@@ -400,6 +400,21 @@ check( array() === OWLM_Registrations::duplicate_errors( array( array( 'license'
 $err = OWLM_Registrations::duplicate_errors( array(), array( array( 'first_name' => 'Bo', 'last_name' => 'Utan', 'judge_nr' => '401' ), array( 'first_name' => 'Eva', 'last_name' => 'Domare', 'judge_nr' => 'F-200' ) ), $old_l, $old_o, $ents, 2 );
 check( 2 === count( $err ), 'domare känns igen på domarnummer, även lyftare som dömer' );
 
+echo "\nVerifikat för bokföringen\n";
+$lc = array( 'title' => 'Serie 1', 'date' => '2027-02-06', 'price' => 250 );
+$lo = array(
+	array( 'number' => '817', 'date' => '2026-12-19', 'club' => 'Spårvägens TLK', 'entry' => 13, 'qty' => 2, 'amount' => 500.0, 'refunded' => 0.0, 'fee' => 9.5, 'method' => 'Apple Pay', 'status' => 'Slutförd' ),
+	array( 'number' => '820', 'date' => '2026-12-20', 'club' => 'Nordic AK', 'entry' => 14, 'qty' => 1, 'amount' => 250.0, 'refunded' => 250.0, 'fee' => 5.75, 'method' => 'Kort', 'status' => 'Återbetald' ),
+);
+$le = array( 13 => (object) array( 'id' => 13, 'club' => 'Spårvägens TLK', 'contact_name' => 'Kalle', 'paid_slots' => 2 ), 14 => (object) array( 'id' => 14, 'club' => 'Nordic AK', 'contact_name' => '', 'paid_slots' => 0 ) );
+$ls = OWLM_Ledger::sheets( $lc, $lo, $le, array( 13 => 3, 14 => 1 ), 'Stockholms TF', '2026-12-19' );
+check( array( 'Netto till bankkontot', 484.75 ) === $ls[0]['rows'][13], 'netto = belopp minus återbetalt minus avgift' );
+check( array( 'Period', '2026-12-19 – 2026-12-20' ) === $ls[0]['rows'][4], 'period från första till sista betalning' );
+$last = end( $ls[1]['rows'] );
+check( 3 === $last[3] && 750.0 === $last[4] && 484.75 === $last[7], 'summarad i betalningslistan' );
+check( array( 'Spårvägens TLK', 'Kalle', 3, 2, 1, 500.0, '' ) === $ls[2]['rows'][1], 'avstämning per förening: anmälda, betalda, obetalda' );
+check( 0.0 === $ls[2]['rows'][2][5], 'återbetald anmälan räknas som 0 kr' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

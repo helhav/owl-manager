@@ -500,7 +500,7 @@ class OWLM_Export {
 		return is_wp_error( $saved ) ? '' : $saved['path'];
 	}
 
-	private static function send( $path, $filename, $mime ) {
+	public static function send( $path, $filename, $mime ) {
 		nocache_headers();
 		header( 'Content-Type: ' . $mime );
 		header( 'Content-Disposition: attachment; filename="' . $filename . '"; filename*=UTF-8\'\'' . rawurlencode( $filename ) );

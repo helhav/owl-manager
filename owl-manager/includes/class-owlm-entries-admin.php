@@ -107,7 +107,7 @@ class OWLM_Entries_Admin {
 			echo '</nav>';
 
 			$export = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export&competition=' . $c['id'] ), 'owlm_export_' . $c['id'] );
-			printf( '<p><a class="button" href="%s">Ladda ner OWLCMS-fil</a> <a class="button" href="%s" target="_blank" rel="noopener">Förhandsgranska tävlingen</a></p>', esc_url( $export ), esc_url( OWLM_Frontend::preview_url( $c['id'] ) ) );
+			printf( '<p><a class="button" href="%s">Ladda ner OWLCMS-fil</a> <a class="button" href="%s" title="Betalningar, avgifter och netto för bokföringen, med avstämning per förening">Verifikat för bokföringen</a> <a class="button" href="%s" target="_blank" rel="noopener">Förhandsgranska tävlingen</a></p>', esc_url( $export ), esc_url( OWLM_Ledger::url( $c['id'] ) ), esc_url( OWLM_Frontend::preview_url( $c['id'] ) ) );
 
 			if ( 'lyftare' === $tab ) {
 				if ( $edit || $add ) {
