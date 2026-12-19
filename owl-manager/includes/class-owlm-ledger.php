@@ -103,8 +103,8 @@ class OWLM_Ledger {
 		$rows[] = array();
 		$rows[] = array( 'Sammanställning', 'Belopp (kr)' );
 		$rows[] = array( 'Intäkt anmälningsavgifter', round( $sum['amount'], 2 ) );
-		$rows[] = array( 'Återbetalt', round( -$sum['refunded'], 2 ) );
-		$rows[] = array( 'Avgift betalväxel (Stripe)', round( -$sum['fee'], 2 ) );
+		$rows[] = array( 'Återbetalt', self::neg( $sum['refunded'] ) );
+		$rows[] = array( 'Avgift betalväxel (Stripe)', self::neg( $sum['fee'] ) );
 		$rows[] = array( 'Netto till bankkontot', round( $net, 2 ) );
 		$rows[] = array( 'Antal betalda lyftarplatser', $sum['qty'] );
 		$rows[] = array( 'Antal betalningar', count( $orders ) );
@@ -115,9 +115,9 @@ class OWLM_Ledger {
 		$list   = array();
 		$list[] = array( 'Datum', 'Order', 'Förening', 'Lyftare', 'Belopp', 'Återbetalt', 'Avgift', 'Netto', 'Betalsätt', 'Status' );
 		foreach ( $orders as $o ) {
-			$list[] = array( $o['date'], $o['number'], $o['club'], $o['qty'], $o['amount'], $o['refunded'] ? -$o['refunded'] : 0.0, $o['fee'] ? -$o['fee'] : 0.0, round( $o['amount'] - $o['refunded'] - $o['fee'], 2 ), $o['method'], $o['status'] );
+			$list[] = array( $o['date'], $o['number'], $o['club'], $o['qty'], $o['amount'], self::neg( $o['refunded'] ), self::neg( $o['fee'] ), round( $o['amount'] - $o['refunded'] - $o['fee'], 2 ), $o['method'], $o['status'] );
 		}
-		$list[] = array( 'Summa', '', '', $sum['qty'], round( $sum['amount'], 2 ), round( -$sum['refunded'], 2 ), round( -$sum['fee'], 2 ), round( $net, 2 ), '', '' );
+		$list[] = array( 'Summa', '', '', $sum['qty'], round( $sum['amount'], 2 ), self::neg( $sum['refunded'] ), self::neg( $sum['fee'] ), round( $net, 2 ), '', '' );
 
 		$paid_by_entry = array();
 		foreach ( $orders as $o ) {
@@ -138,6 +138,17 @@ class OWLM_Ledger {
 			$tot[2] += $u;
 			$tot[3] += $kr;
 		}
+		// Betalningar vars anmälan har tagits bort, så att summan stämmer med betalningarna.
+		$names = array();
+		foreach ( $orders as $o ) {
+			$names[ (int) $o['entry'] ] = $o['club'];
+		}
+		foreach ( $paid_by_entry as $eid => $kr ) {
+			if ( ! isset( $entries[ $eid ] ) ) {
+				$clubs[] = array( 'Borttagen anmälan: ' . ( $names[ $eid ] ?? '' ), '', 0, 0, 0, round( $kr, 2 ), '' );
+				$tot[3] += round( $kr, 2 );
+			}
+		}
 		$clubs[] = array( 'Summa', '', $tot[0], $tot[1], $tot[2], round( $tot[3], 2 ), '' );
 
 		return array(
@@ -145,6 +156,12 @@ class OWLM_Ledger {
 			array( 'title' => 'Betalningar', 'rows' => $list, 'bold' => array( 0, count( $list ) - 1 ), 'widths' => array( 12, 9, 28, 9, 10, 11, 9, 10, 30, 12 ) ),
 			array( 'title' => 'Per förening', 'rows' => $clubs, 'bold' => array( 0, count( $clubs ) - 1 ), 'widths' => array( 28, 24, 15, 15, 10, 12, 10 ) ),
 		);
+	}
+
+	/** Ett avdrag som negativt tal, utan "-0". */
+	private static function neg( $value ) {
+		$value = round( (float) $value, 2 );
+		return $value > 0 ? -$value : 0.0;
 	}
 
 	public static function download() {

@@ -414,6 +414,11 @@ $last = end( $ls[1]['rows'] );
 check( 3 === $last[3] && 750.0 === $last[4] && 484.75 === $last[7], 'summarad i betalningslistan' );
 check( array( 'Spårvägens TLK', 'Kalle', 3, 2, 1, 500.0, '' ) === $ls[2]['rows'][1], 'avstämning per förening: anmälda, betalda, obetalda' );
 check( 0.0 === $ls[2]['rows'][2][5], 'återbetald anmälan räknas som 0 kr' );
+$ls1 = OWLM_Ledger::sheets( $lc, array( $lo[0] ), $le, array( 13 => 3 ), 'Stockholms TF', '2026-12-19' );
+check( '0' === (string) $ls1[0]['rows'][11][1] && '0' === var_export( $ls1[0]['rows'][11][1] * 1, true ) . '' || '0.0' === var_export( $ls1[0]['rows'][11][1], true ), 'återbetalt blir 0 och inte -0 när inget återbetalats' );
+unset( $le[14] );
+$ls2 = OWLM_Ledger::sheets( $lc, $lo, $le, array( 13 => 3 ), 'Stockholms TF', '2026-12-19' );
+check( 'Borttagen anmälan: Nordic AK' === $ls2[2]['rows'][2][0], 'betalning till borttagen anmälan syns per förening' );
 
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
