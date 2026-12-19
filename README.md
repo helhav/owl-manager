@@ -69,6 +69,10 @@ Domare som föreningen anmäler har samma sökruta mot domarregistret. Där sök
 
 Sidan Anmälda har tre flikar per tävling. Föreningar visar kontaktuppgifter, lag och betalning. Lyftare och Domare listar alla med förening och har Ändra, Ta bort och Lägg till. Arrangören kan lägga in lyftare och domare åt en förening som inte har anmält sig själv. Lyftare kan hämta sina uppgifter från licenslistan, på licensnummer eller namn och födelsedatum, och knappen Kontrollera alla mot licenslistan sätter Licens OK på alla som finns där. En borttagen lyftare lämnar sin betalda plats kvar hos föreningen.
 
+## Ta bort anmälningar
+
+Under Anmälda > Föreningar kan arrangören ta bort en förenings hela anmälan, en i taget via Ta bort anmälan eller flera på en gång med kryssrutorna. Lyftarna och domarna i anmälan tas bort. Betalningar i WooCommerce rörs inte och återbetalas där vid behov.
+
 ## Lyftare som också dömer
 
 När en förening väljer en lyftare som finns i domarregistret, med samma namn och samma förening, kommer en blå ruta med frågan om personen ska döma. Svarar föreningen ja fylls domarnumret i. Både lyftare som dömer och anmälda domare väljer Hela dagen, Bara förmiddag eller Bara eftermiddag, och domare kan lägga till en kommentar om tiden.

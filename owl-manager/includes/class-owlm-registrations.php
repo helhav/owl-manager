@@ -551,6 +551,25 @@ class OWLM_Registrations {
 	}
 
 	/**
+	 * Tar bort en hel anmälan med lyftare och domare. Betalningar i WooCommerce rörs inte.
+	 *
+	 * @return array array( lyftare, domare ) som togs bort, eller tom array om anmälan saknas.
+	 */
+	public static function delete_entry( $entry_id ) {
+		global $wpdb;
+		$t     = OWLM_Install::tables();
+		$entry = self::get_entry_by_id( $entry_id );
+		if ( ! $entry ) {
+			return array();
+		}
+		$lifters   = (int) $wpdb->delete( $t['lifters'], array( 'entry_id' => (int) $entry_id ) );
+		$officials = (int) $wpdb->delete( $t['officials'], array( 'entry_id' => (int) $entry_id ) );
+		$wpdb->delete( $t['entries'], array( 'id' => (int) $entry_id ) );
+		do_action( 'owlm_entry_deleted', $entry );
+		return array( $lifters, $officials );
+	}
+
+	/**
 	 * Letar upp lyftaren i licenslistan: först på licensnummer, sedan på namn och födelsedatum.
 	 */
 	public static function license_match( $lifter ) {

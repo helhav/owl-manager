@@ -15,6 +15,7 @@ class OWLM_Entries_Admin {
 	public static function init() {
 		add_action( 'admin_post_owlm_admin_lifter', array( __CLASS__, 'handle_lifter' ) );
 		add_action( 'admin_post_owlm_admin_official', array( __CLASS__, 'handle_official' ) );
+		add_action( 'admin_post_owlm_admin_entry', array( __CLASS__, 'handle_entry' ) );
 	}
 
 	public static function tabs() {
@@ -186,7 +187,11 @@ class OWLM_Entries_Admin {
 			$no[ $o->entry_id ] = ( $no[ $o->entry_id ] ?? 0 ) + 1;
 		}
 		$teams = OWLM_Data::team_types();
-		echo '<table class="widefat striped"><thead><tr><th>Förening</th><th>Kontaktperson</th><th>E-post</th><th>Telefon</th><th>Lag</th><th style="text-align:right">Lyftare</th><th style="text-align:right">Domare</th><th style="text-align:right">Betalda</th><th style="text-align:right">Obetalda</th><th>Meddelande</th></tr></thead><tbody>';
+		printf( '<form method="post" action="%s" data-owlm-entries>', esc_url( admin_url( 'admin-post.php' ) ) );
+		wp_nonce_field( 'owlm_admin_' . $c['id'] );
+		printf( '<input type="hidden" name="action" value="owlm_admin_entry"><input type="hidden" name="do" value="delete"><input type="hidden" name="competition" value="%d">', (int) $c['id'] );
+		echo '<div class="owlm-toolbar"><button type="submit" class="button" data-owlm-bulk-delete disabled>Ta bort markerade anmälningar</button><span class="description">Lyftarna och domarna i anmälan tas bort. Betalningar i WooCommerce påverkas inte, återbetala dem där vid behov.</span></div>';
+		echo '<table class="widefat striped"><thead><tr><td class="check-column"><input type="checkbox" data-owlm-check-all aria-label="Markera alla"></td><th>Förening</th><th>Kontaktperson</th><th>E-post</th><th>Telefon</th><th>Lag</th><th style="text-align:right">Lyftare</th><th style="text-align:right">Domare</th><th style="text-align:right">Betalda</th><th style="text-align:right">Obetalda</th><th>Meddelande</th></tr></thead><tbody>';
 		foreach ( $entries as $e ) {
 			$count  = $nl[ $e->id ] ?? 0;
 			$unpaid = OWLM_Registrations::unpaid_count( $e, $count );
@@ -199,7 +204,7 @@ class OWLM_Entries_Admin {
 				array_filter( explode( ',', (string) $e->team_types ) )
 			);
 			printf(
-				'<tr><td><strong>%1$s</strong><div class="row-actions"><a href="%2$s">Lyftare</a> | <a href="%3$s">Domare</a></div></td><td>%4$s</td><td>%5$s</td><td>%6$s</td><td>%7$s</td><td style="text-align:right">%8$d</td><td style="text-align:right">%9$d</td><td style="text-align:right">%10$d</td><td style="text-align:right">%11$s</td><td>%12$s</td></tr>',
+				'<tr><th scope="row" class="check-column"><input type="checkbox" name="entries[]" value="%13$d" data-label="%1$s" aria-label="Markera %1$s"></th><td><strong>%1$s</strong><div class="row-actions"><a href="%2$s">Lyftare</a> | <a href="%3$s">Domare</a> | <span class="trash"><a href="%14$s" class="submitdelete" data-owlm-delete-entry="%1$s" data-count="%8$d">Ta bort anmälan</a></span></div></td><td>%4$s</td><td>%5$s</td><td>%6$s</td><td>%7$s</td><td style="text-align:right">%8$d</td><td style="text-align:right">%9$d</td><td style="text-align:right">%10$d</td><td style="text-align:right">%11$s</td><td>%12$s</td></tr>',
 				esc_html( $e->club ),
 				esc_url( self::url( $c['id'], 'lyftare', array( 'entry' => $e->id ) ) ),
 				esc_url( self::url( $c['id'], 'domare', array( 'entry' => $e->id ) ) ),
@@ -211,10 +216,73 @@ class OWLM_Entries_Admin {
 				(int) ( $no[ $e->id ] ?? 0 ),
 				(int) $e->paid_slots,
 				$unpaid ? '<strong style="color:#b32d2e">' . (int) $unpaid . '</strong>' : '0',
-				esc_html( (string) $e->note )
+				esc_html( (string) $e->note ),
+				(int) $e->id,
+				esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=owlm_admin_entry&do=delete&competition=' . $c['id'] . '&entries[]=' . $e->id ), 'owlm_admin_' . $c['id'] ) )
 			);
 		}
-		echo '</tbody></table>';
+		echo '</tbody></table></form>';
+		?>
+		<script>
+		(function () {
+			var form = document.querySelector('[data-owlm-entries]');
+			if (!form) { return; }
+			var boxes = function () { return form.querySelectorAll('input[name="entries[]"]'); };
+			var bulk = form.querySelector('[data-owlm-bulk-delete]');
+			var sync = function () {
+				var n = form.querySelectorAll('input[name="entries[]"]:checked').length;
+				bulk.disabled = !n;
+				bulk.textContent = n ? 'Ta bort ' + n + (n === 1 ? ' anmälan' : ' anmälningar') : 'Ta bort markerade anmälningar';
+			};
+			form.querySelector('[data-owlm-check-all]').addEventListener('change', function (e) {
+				boxes().forEach(function (b) { b.checked = e.target.checked; });
+				sync();
+			});
+			boxes().forEach(function (b) { b.addEventListener('change', sync); });
+			form.addEventListener('submit', function (e) {
+				var names = Array.prototype.map.call(form.querySelectorAll('input[name="entries[]"]:checked'), function (b) { return b.getAttribute('data-label'); });
+				if (!window.confirm('Ta bort anmälan för ' + names.join(', ') + '?\n\nAlla lyftare och domare i anmälan tas bort och det går inte att ångra.')) { e.preventDefault(); }
+			});
+			document.querySelectorAll('[data-owlm-delete-entry]').forEach(function (a) {
+				a.addEventListener('click', function (e) {
+					var msg = 'Ta bort anmälan för ' + a.getAttribute('data-owlm-delete-entry') + ' med ' + a.getAttribute('data-count') + ' lyftare?\n\nAlla lyftare och domare i anmälan tas bort och det går inte att ångra.';
+					if (!window.confirm(msg)) { e.preventDefault(); }
+				});
+			});
+		})();
+		</script>
+		<?php
+	}
+
+	public static function handle_entry() {
+		self::guard();
+		$raw = wp_unslash( $_REQUEST ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- kontrolleras nedan.
+		$cid = absint( $raw['competition'] ?? 0 );
+		check_admin_referer( 'owlm_admin_' . $cid );
+		$back = self::url( $cid, 'foreningar' );
+		if ( 'delete' !== sanitize_key( $raw['do'] ?? '' ) ) {
+			self::go( $back );
+		}
+		$ids   = array_filter( array_map( 'absint', (array) ( $raw['entries'] ?? array() ) ) );
+		$names = array();
+		$nl    = 0;
+		$no    = 0;
+		foreach ( $ids as $id ) {
+			$e = OWLM_Registrations::get_entry_by_id( $id );
+			if ( ! $e || (int) $e->competition_id !== $cid ) {
+				continue;
+			}
+			list( $l, $o ) = OWLM_Registrations::delete_entry( $id );
+			$names[]       = $e->club;
+			$nl           += $l;
+			$no           += $o;
+		}
+		if ( $names ) {
+			self::notice( 'success', sprintf( 'Anmälan för %s är borttagen, med %d lyftare och %d domare.', implode( ', ', $names ), $nl, $no ) );
+		} else {
+			self::notice( 'error', 'Ingen anmälan valdes.' );
+		}
+		self::go( $back );
 	}
 
 	/* ------------------------------------------------------------------ */
