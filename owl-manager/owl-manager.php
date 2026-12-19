@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Owl Manager – tävlingsanmälan
  * Description:       Föreningar anmäler lyftare till tävlingar och serieomgångar, betalar via WooCommerce och kan rätta sin anmälan. Gör grupper, klovarschema och domarschema och exporterar allt i en fil som går rakt in i OWLCMS.
- * Version:           0.14.0
+ * Version:           0.15.0
  * Requires at least: 6.4
  * Requires PHP:      8.0
  * Author:            Stockholms Tyngdlyftningsförbund
