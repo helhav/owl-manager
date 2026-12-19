@@ -92,7 +92,7 @@ class OWLM_Entries_Admin {
 			$entries   = OWLM_Registrations::entries_for_competition( $c['id'] );
 			$lifters   = OWLM_Registrations::lifters_for_competition( $c['id'] );
 			$officials = OWLM_Registrations::officials_for_competition( $c['id'] );
-			$counts    = array( 'foreningar' => count( $entries ), 'lyftare' => count( $lifters ), 'domare' => count( $officials ) );
+			$counts    = array( 'foreningar' => count( $entries ), 'lyftare' => count( $lifters ), 'domare' => count( $officials ) + count( self::judging_lifters( $lifters, $officials ) ) );
 
 			echo '<nav class="nav-tab-wrapper">';
 			foreach ( self::tabs() as $key => $label ) {
@@ -119,7 +119,7 @@ class OWLM_Entries_Admin {
 				if ( $edit || $add ) {
 					self::official_form( $c, $entries, $edit ? OWLM_Registrations::get_official( $edit ) : null );
 				} else {
-					self::officials_tab( $c, $entries, $officials, $filter );
+					self::officials_tab( $c, $entries, $officials, $filter, $lifters );
 				}
 			} else {
 				self::clubs_tab( $c, $entries, $lifters, $officials );
@@ -131,6 +131,7 @@ class OWLM_Entries_Admin {
 			.owlm-admin .owlm-st--ok { background:#e6f4ea; color:#1a7f37; }
 			.owlm-admin .owlm-st--warn { background:#fff4ce; color:#7a5b00; }
 			.owlm-admin .owlm-st--no { background:#f0f0f1; color:#50575e; }
+			.owlm-admin .owlm-st--info { background:#e7f0fa; color:#0a4b78; }
 			.owlm-admin .owlm-toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0; }
 			.owlm-admin .owlm-hits { margin:6px 0 0; max-width:480px; }
 			.owlm-admin .owlm-hits button { display:block; width:100%; text-align:left; margin:2px 0; }
@@ -536,7 +537,29 @@ class OWLM_Entries_Admin {
 	/* Domare                                                              */
 	/* ------------------------------------------------------------------ */
 
-	private static function officials_tab( array $c, array $entries, array $officials, $filter ) {
+	/**
+	 * Lyftare som också dömer och inte redan finns som anmäld domare med samma domarnummer.
+	 */
+	public static function judging_lifters( array $lifters, array $officials ) {
+		$taken = array();
+		foreach ( $officials as $o ) {
+			$d = OWLM_Judges::digits( $o->judge_nr );
+			if ( '' !== $d ) {
+				$taken[ $d ] = true;
+			}
+		}
+		return array_values(
+			array_filter(
+				$lifters,
+				static function ( $l ) use ( $taken ) {
+					$d = OWLM_Judges::digits( $l->judge_nr ?? '' );
+					return '' !== $d && ! isset( $taken[ $d ] );
+				}
+			)
+		);
+	}
+
+	private static function officials_tab( array $c, array $entries, array $officials, $filter, array $lifters = array() ) {
 		echo '<div class="owlm-toolbar">';
 		printf( '<a class="button button-primary" href="%s">Lägg till domare</a>', esc_url( self::url( $c['id'], 'domare', array( 'add' => 1, 'entry' => $filter ) ) ) );
 		self::entry_filter( $c, 'domare', $entries, $filter );
@@ -547,7 +570,13 @@ class OWLM_Entries_Admin {
 				return ! $filter || (int) $o->entry_id === $filter;
 			}
 		);
-		if ( ! $rows ) {
+		$lifting = array_filter(
+			self::judging_lifters( $lifters, $officials ),
+			static function ( $l ) use ( $filter ) {
+				return ! $filter || (int) $l->entry_id === $filter;
+			}
+		);
+		if ( ! $rows && ! $lifting ) {
 			echo '<p>Inga domare.</p>';
 			return;
 		}
@@ -569,6 +598,26 @@ class OWLM_Entries_Admin {
 				esc_html( $o->phone ),
 				esc_html( trim( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $o->slot ?? 'day' ) ] . ( $o->availability ? '. ' . $o->availability : '' ) ) ),
 				esc_html( ltrim( self::diet_text( $o->lunch ?? '', $o->allergies ?? '', '' ), ', ' ) )
+			);
+		}
+		$by_id = self::entries_by_id( $entries );
+		foreach ( $lifting as $l ) {
+			$entry = $by_id[ (int) $l->entry_id ] ?? null;
+			$name  = trim( $l->first_name . ' ' . $l->last_name );
+			$reg   = OWLM_Judges::find( $l->judge_nr );
+			$edit  = self::url( $c['id'], 'lyftare', array( 'edit' => $l->id, 'entry' => $filter ) );
+			printf(
+				'<tr><td><strong><a href="%1$s">%2$s</a></strong> <span class="owlm-st owlm-st--info">Tävlar också</span><div class="row-actions"><a href="%1$s">Ändra som lyftare</a></div></td><td>%3$s</td><td>%4$s %5$s</td><td>%6$s</td><td>%7$s</td><td>%8$s</td><td>%9$s</td><td>%10$s</td></tr>',
+				esc_url( $edit ),
+				esc_html( $name ),
+				esc_html( $l->club ? $l->club : ( $entry ? $entry->club : '' ) ),
+				esc_html( $l->judge_nr ),
+				$reg ? '' : '<span class="owlm-st owlm-st--warn">Ej i registret</span>',
+				esc_html( $reg ? OWLM_Judges::level_label( $reg->level ?? '', $reg->judge_nr ) : '' ),
+				$entry && $entry->contact_email ? '<span class="description">Kontakt: ' . esc_html( $entry->contact_email ) . '</span>' : '',
+				esc_html( $entry ? $entry->contact_phone : '' ),
+				esc_html( OWLM_Schedule::slots()[ OWLM_Schedule::clean_slot( $l->judge_slot ?? 'day' ) ] . '. Får inte döma sin egen grupp' ),
+				esc_html( ltrim( self::diet_text( $l->judge_lunch ?? '', $l->judge_allergies ?? '', '' ), ', ' ) )
 			);
 		}
 		echo '</tbody></table>';
