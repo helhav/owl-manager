@@ -1341,13 +1341,15 @@ class OWLM_Frontend {
 				continue;
 			}
 			$title = 'sr' === $key ? 'Svenskt rekord' : 'Distriktsrekord' . ( $rec['district'] ? ' ' . $rec['district'] : '' );
-			$html .= sprintf(
-				'<span class="owlm-recline"><span class="owlm-rec owlm-rec--%1$s" title="%2$s">%3$s</span> %4$s</span>',
-				esc_attr( $key ),
-				esc_attr( $title ),
-				esc_html( $short ),
-				esc_html( implode( ' · ', $rec[ $key ] ) )
-			);
+			foreach ( $rec[ $key ] as $line ) {
+				$html .= sprintf(
+					'<span class="owlm-recline"><span class="owlm-rec owlm-rec--%1$s" title="%2$s">%3$s</span> %4$s</span>',
+					esc_attr( $key ),
+					esc_attr( $title ),
+					esc_html( $short ),
+					esc_html( $line )
+				);
+			}
 		}
 		return $html;
 	}
