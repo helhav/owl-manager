@@ -417,11 +417,11 @@ class OWLM_Export {
 	}
 
 	/**
-	 * Speakerlista med PB, Instagram och låt.
+	 * Speakerlista med PB och coach.
 	 */
 	public static function download_speaker() {
 		$c    = self::guard();
-		$rows  = array( array( 'Grupp', 'Förening', 'Förnamn', 'Efternamn', 'Viktklass', 'Ryck', 'Stöt', 'PB ryck', 'PB stöt', 'PB total', 'Coach', 'Instagram', 'Låt' ) );
+		$rows  = array( array( 'Grupp', 'Förening', 'Förnamn', 'Efternamn', 'Viktklass', 'Ryck', 'Stöt', 'PB ryck', 'PB stöt', 'PB total', 'Coach' ) );
 		$names = array();
 		$order = array();
 		foreach ( OWLM_Schedule::sessions( $c['id'] ) as $i => $x ) {
@@ -441,7 +441,7 @@ class OWLM_Export {
 				null === $l->pb_snatch ? '' : (int) $l->pb_snatch,
 				null === $l->pb_cj ? '' : (int) $l->pb_cj,
 				null === $l->pb_total ? '' : (int) $l->pb_total,
-				$l->coach, $l->instagram, $l->song,
+				$l->coach,
 			);
 		}
 		$tmp = wp_tempnam( 'owlm' );

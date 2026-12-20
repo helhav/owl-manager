@@ -624,7 +624,7 @@ class OWLM_Frontend {
 					</select>
 				</label>
 				<?php endif; ?>
-				<label>Förening om annan<input type="text" name="<?php echo esc_attr( $name( 'club' ) ); ?>" value="<?php echo esc_attr( $v( 'club' ) ); ?>" placeholder="Samma som ovan"<?php echo $dis; ?>></label>
+				<label>Annan förening<input type="text" name="<?php echo esc_attr( $name( 'club' ) ); ?>" value="<?php echo esc_attr( $v( 'club' ) ); ?>" placeholder="Samma som ovan"<?php echo $dis; ?>></label>
 			</div>
 			<?php if ( ! $compact ) : ?>
 			<div class="owlm-grid owlm-grid--kg">
@@ -636,7 +636,7 @@ class OWLM_Frontend {
 				<div class="owlm-suggest" data-owlm-suggest hidden></div>
 			<?php endif; ?>
 			<details class="owlm-pb"<?php echo ( $v( 'pb_snatch' ) || $v( 'pb_cj' ) || $v( 'pb_total' ) ) ? ' open' : ''; ?>>
-				<summary>Tävlingspers (visas för speakern)</summary>
+				<summary>Tävlingspers</summary>
 				<div class="owlm-grid owlm-grid--kg">
 					<label>PB ryck<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_snatch' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_snatch' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
 					<label>PB stöt<input type="number" min="1" max="499" name="<?php echo esc_attr( $name( 'pb_cj' ) ); ?>" value="<?php echo esc_attr( $v( 'pb_cj' ) ); ?>" inputmode="numeric"<?php echo $dis; ?>></label>
@@ -649,20 +649,13 @@ class OWLM_Frontend {
 			<?php endif; ?>
 			<div class="owlm-grid">
 				<label>Coach<input type="text" name="<?php echo esc_attr( $name( 'coach' ) ); ?>" value="<?php echo esc_attr( $v( 'coach' ) ); ?>" list="owlm-coaches" autocomplete="off"<?php echo $dis; ?>></label>
-				<label>Domarnummer om lyftaren också dömer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off" data-owlm-judge<?php echo $dis; ?>></label>
+				<label>Domarnummer<input type="text" name="<?php echo esc_attr( $name( 'judge_nr' ) ); ?>" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>" autocomplete="off" data-owlm-judge<?php echo $dis; ?>></label>
 			</div>
 			<div class="owlm-judgeq" data-owlm-judgeq hidden></div>
 			<?php if ( ! ( $compact && '' !== $v( 'judge_nr' ) ) ) : ?>
 				<?php self::render_slot( $name( 'judge_slot' ), $v( 'judge_slot' ), $dis, '' === $v( 'judge_nr' ), 'Kan döma' ); ?>
 				<?php self::render_diet( $name, 'judge_', $v( 'judge_lunch' ), $v( 'judge_allergies' ), $dis, '' === $v( 'judge_nr' ) ); ?>
 			<?php endif; ?>
-			<details class="owlm-pb"<?php echo ( $v( 'instagram' ) || $v( 'song' ) ) ? ' open' : ''; ?>>
-				<summary>Presentation (frivilligt)</summary>
-				<div class="owlm-grid">
-					<label>Instagram<input type="text" name="<?php echo esc_attr( $name( 'instagram' ) ); ?>" value="<?php echo esc_attr( $v( 'instagram' ) ); ?>" placeholder="@namn" autocomplete="off" autocapitalize="none"<?php echo $dis; ?>></label>
-					<label>Låt att lyfta till<input type="text" name="<?php echo esc_attr( $name( 'song' ) ); ?>" value="<?php echo esc_attr( $v( 'song' ) ); ?>" placeholder="Artist – låt, eller Spotify-länk" autocomplete="off"<?php echo $dis; ?>></label>
-				</div>
-			</details>
 			<label class="owlm-check"><input type="checkbox" name="<?php echo esc_attr( $name( 'out_of_competition' ) ); ?>" value="1" <?php checked( ! empty( $l['out_of_competition'] ) ); ?><?php echo $dis; ?>> Tävlar utom tävlan</label>
 			<?php if ( $compact ) : ?>
 				</div>

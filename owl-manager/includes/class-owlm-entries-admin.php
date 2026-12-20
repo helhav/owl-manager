@@ -517,8 +517,7 @@ class OWLM_Entries_Admin {
 				<tr><th>Coach</th><td><input type="text" name="coach" value="<?php echo esc_attr( $v( 'coach' ) ); ?>" class="regular-text"></td></tr>
 				<tr><th>Domarnummer</th><td><input type="text" name="judge_nr" value="<?php echo esc_attr( $v( 'judge_nr' ) ); ?>"> <?php self::slot_select( 'judge_slot', $v( 'judge_slot' ) ); ?> <span class="description">Om lyftaren också dömer.</span>
 					<?php self::diet_inputs( $c, 'judge_', $v( 'judge_lunch' ), $v( 'judge_allergies' ) ); ?></td></tr>
-				<tr><th>Övrigt</th><td><label><input type="checkbox" name="out_of_competition" value="1"<?php checked( $v( 'out_of_competition' ), '1' ); ?>> Utom tävlan</label><br>
-					Instagram <input type="text" name="instagram" value="<?php echo esc_attr( $v( 'instagram' ) ); ?>"> Låt <input type="text" name="song" value="<?php echo esc_attr( $v( 'song' ) ); ?>" class="regular-text"></td></tr>
+				<tr><th>Övrigt</th><td><label><input type="checkbox" name="out_of_competition" value="1"<?php checked( $v( 'out_of_competition' ), '1' ); ?>> Utom tävlan</label></td></tr>
 				<?php if ( ! $l ) : ?>
 				<tr><th>Betalning</th><td><label><input type="checkbox" name="paid" value="1" checked> Räkna lyftaren som betald</label></td></tr>
 				<?php endif; ?>
