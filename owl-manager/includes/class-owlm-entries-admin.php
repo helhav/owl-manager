@@ -16,6 +16,7 @@ class OWLM_Entries_Admin {
 		add_action( 'admin_post_owlm_admin_lifter', array( __CLASS__, 'handle_lifter' ) );
 		add_action( 'admin_post_owlm_admin_official', array( __CLASS__, 'handle_official' ) );
 		add_action( 'admin_post_owlm_admin_entry', array( __CLASS__, 'handle_entry' ) );
+		add_action( 'admin_post_owlm_admin_mail', array( __CLASS__, 'handle_mail' ) );
 	}
 
 	public static function tabs() {
@@ -23,6 +24,7 @@ class OWLM_Entries_Admin {
 			'foreningar' => 'Föreningar',
 			'lyftare'    => 'Lyftare',
 			'domare'     => 'Domare',
+			'mejl'       => 'Skicka mejl',
 		);
 	}
 
@@ -92,7 +94,7 @@ class OWLM_Entries_Admin {
 			$entries   = OWLM_Registrations::entries_for_competition( $c['id'] );
 			$lifters   = OWLM_Registrations::lifters_for_competition( $c['id'] );
 			$officials = OWLM_Registrations::officials_for_competition( $c['id'] );
-			$counts    = array( 'foreningar' => count( $entries ), 'lyftare' => count( $lifters ), 'domare' => count( $officials ) + count( self::judging_lifters( $lifters, $officials ) ) );
+			$counts    = array( 'foreningar' => count( $entries ), 'lyftare' => count( $lifters ), 'domare' => count( $officials ) + count( self::judging_lifters( $lifters, $officials ) ), 'mejl' => count( self::mail_recipients( $entries ) ) );
 
 			echo '<nav class="nav-tab-wrapper">';
 			foreach ( self::tabs() as $key => $label ) {
@@ -121,6 +123,8 @@ class OWLM_Entries_Admin {
 				} else {
 					self::officials_tab( $c, $entries, $officials, $filter, $lifters );
 				}
+			} elseif ( 'mejl' === $tab ) {
+				self::mail_tab( $c, $entries, $lifters );
 			} else {
 				self::clubs_tab( $c, $entries, $lifters, $officials );
 			}
@@ -848,6 +852,179 @@ class OWLM_Entries_Admin {
 	private static function kg( $value ) {
 		$n = (int) $value;
 		return $n > 0 ? min( $n, 999 ) : null;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Mejl till anmälda föreningar                                        */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Mottagare per anmälan: kontaktpersonens e-post och kontots e-post, utan dubbletter.
+	 *
+	 * @return array entry_id => array( 'club' => ..., 'name' => ..., 'emails' => string[] )
+	 */
+	public static function mail_recipients( array $entries ) {
+		$out = array();
+		foreach ( $entries as $e ) {
+			$emails = array();
+			if ( ! empty( $e->contact_email ) && is_email( $e->contact_email ) ) {
+				$emails[] = strtolower( $e->contact_email );
+			}
+			$user = ! empty( $e->user_id ) ? get_userdata( (int) $e->user_id ) : null;
+			if ( $user && is_email( $user->user_email ) && ! user_can( $user, 'manage_options' ) ) {
+				$emails[] = strtolower( $user->user_email );
+			}
+			$emails = array_values( array_unique( $emails ) );
+			if ( $emails ) {
+				$out[ (int) $e->id ] = array(
+					'club'   => (string) $e->club,
+					'name'   => (string) $e->contact_name,
+					'emails' => $emails,
+				);
+			}
+		}
+		return $out;
+	}
+
+	/** Byter {förening}, {kontaktperson}, {tävling} och {antal} mot riktiga värden. */
+	public static function fill_mail( $text, array $values ) {
+		return strtr(
+			(string) $text,
+			array(
+				'{förening}'      => $values['club'] ?? '',
+				'{kontaktperson}' => $values['name'] ?? '',
+				'{tävling}'       => $values['competition'] ?? '',
+				'{antal}'         => (string) ( $values['count'] ?? '' ),
+			)
+		);
+	}
+
+	private static function mail_tab( array $c, array $entries, array $lifters ) {
+		$to = self::mail_recipients( $entries );
+		if ( ! $to ) {
+			echo '<p>Inga anmälda föreningar med e-postadress än.</p>';
+			return;
+		}
+		$nl = array();
+		foreach ( $lifters as $l ) {
+			$nl[ (int) $l->entry_id ] = ( $nl[ (int) $l->entry_id ] ?? 0 ) + 1;
+		}
+		$test = class_exists( 'OWLM_Testmode' ) && OWLM_Testmode::on();
+		echo '<div style="max-width:820px">';
+		if ( $test ) {
+			echo '<div class="notice notice-warning inline"><p><strong>Testläget är på.</strong> Mejlen skickas inte, de sparas under Owl → Testläge.</p></div>';
+		}
+		printf( '<form method="post" action="%s" data-owlm-mail>', esc_url( admin_url( 'admin-post.php' ) ) );
+		wp_nonce_field( 'owlm_admin_' . $c['id'] );
+		printf( '<input type="hidden" name="action" value="owlm_admin_mail"><input type="hidden" name="competition" value="%d">', (int) $c['id'] );
+		echo '<h2 style="margin-top:1em">Mottagare</h2><p class="description">Mejlet går till kontaktpersonen och till kontot som gjorde anmälan. Varje förening får ett eget mejl, så ingen ser de andras adresser.</p>';
+		echo '<table class="widefat striped" style="margin-bottom:1em"><thead><tr><td class="check-column"><input type="checkbox" checked data-owlm-mail-all aria-label="Markera alla"></td><th>Förening</th><th>Kontaktperson</th><th>E-post</th><th style="text-align:right">Lyftare</th></tr></thead><tbody>';
+		foreach ( $to as $eid => $r ) {
+			printf(
+				'<tr><th scope="row" class="check-column"><input type="checkbox" name="entries[]" value="%d" checked aria-label="Markera %s"></th><td><strong>%s</strong></td><td>%s</td><td>%s</td><td style="text-align:right">%d</td></tr>',
+				(int) $eid,
+				esc_attr( $r['club'] ),
+				esc_html( $r['club'] ),
+				esc_html( $r['name'] ),
+				esc_html( implode( ', ', $r['emails'] ) ),
+				(int) ( $nl[ $eid ] ?? 0 )
+			);
+		}
+		echo '</tbody></table>';
+		printf( '<p><label for="owlm_mail_subject"><strong>Ämne</strong></label><br><input type="text" class="large-text" id="owlm_mail_subject" name="subject" required value="%s"></p>', esc_attr( $c['title'] . ': ' ) );
+		echo '<p><label for="owlm_mail_body"><strong>Meddelande</strong></label><br><textarea class="large-text" rows="12" id="owlm_mail_body" name="body" required>Hej {kontaktperson}!' . "
+
+
+
+" . 'Hälsningar' . "
+" . esc_textarea( wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES ) ) . '</textarea></p>';
+		echo '<p class="description">Du kan skriva {förening}, {kontaktperson}, {tävling} och {antal} (antal anmälda lyftare), så byts de mot rätt uppgifter i varje mejl. Svar kommer till ' . esc_html( (string) get_option( 'admin_email' ) ) . '.</p>';
+		echo '<p><button type="submit" class="button button-primary" data-owlm-mail-send>Skicka</button></p></form>';
+		$log = (array) get_post_meta( $c['id'], '_owlm_mail_log', true );
+		if ( array_filter( $log ) ) {
+			echo '<h2>Skickade mejl</h2><table class="widefat striped"><thead><tr><th>Datum</th><th>Ämne</th><th style="text-align:right">Föreningar</th></tr></thead><tbody>';
+			foreach ( array_reverse( array_filter( $log ) ) as $row ) {
+				printf( '<tr><td>%s</td><td>%s</td><td style="text-align:right">%d%s</td></tr>', esc_html( $row['date'] ?? '' ), esc_html( $row['subject'] ?? '' ), (int) ( $row['count'] ?? 0 ), ! empty( $row['test'] ) ? ' <span class="description">(testläge)</span>' : '' );
+			}
+			echo '</tbody></table>';
+		}
+		echo '</div>';
+		?>
+		<script>
+		(function () {
+			var form = document.querySelector('[data-owlm-mail]');
+			if (!form) { return; }
+			var boxes = form.querySelectorAll('input[name="entries[]"]');
+			var btn = form.querySelector('[data-owlm-mail-send]');
+			var sync = function () {
+				var n = form.querySelectorAll('input[name="entries[]"]:checked').length;
+				btn.disabled = !n;
+				btn.textContent = n ? 'Skicka till ' + n + (n === 1 ? ' förening' : ' föreningar') : 'Skicka';
+			};
+			form.querySelector('[data-owlm-mail-all]').addEventListener('change', function (e) {
+				boxes.forEach(function (b) { b.checked = e.target.checked; });
+				sync();
+			});
+			boxes.forEach(function (b) { b.addEventListener('change', sync); });
+			form.addEventListener('submit', function (e) {
+				var n = form.querySelectorAll('input[name="entries[]"]:checked').length;
+				if (!window.confirm('Skicka mejlet till ' + n + (n === 1 ? ' förening' : ' föreningar') + '?')) { e.preventDefault(); }
+			});
+			sync();
+		})();
+		</script>
+		<?php
+	}
+
+	public static function handle_mail() {
+		self::guard();
+		$raw = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- kontrolleras nedan.
+		$cid = absint( $raw['competition'] ?? 0 );
+		check_admin_referer( 'owlm_admin_' . $cid );
+		$c    = OWLM_Competitions::get( $cid );
+		$back = self::url( $cid, 'mejl' );
+		$subj = sanitize_text_field( $raw['subject'] ?? '' );
+		$body = sanitize_textarea_field( $raw['body'] ?? '' );
+		$ids  = array_filter( array_map( 'absint', (array) ( $raw['entries'] ?? array() ) ) );
+		if ( ! $c || '' === $subj || '' === trim( $body ) || ! $ids ) {
+			self::notice( 'error', 'Fyll i ämne och meddelande och välj minst en förening.' );
+			self::go( $back );
+		}
+		$to      = self::mail_recipients( OWLM_Registrations::entries_for_competition( $cid ) );
+		$counts  = array();
+		foreach ( OWLM_Registrations::lifters_for_competition( $cid ) as $l ) {
+			$counts[ (int) $l->entry_id ] = ( $counts[ (int) $l->entry_id ] ?? 0 ) + 1;
+		}
+		$reply   = sanitize_email( (string) get_option( 'admin_email' ) );
+		$headers = $reply ? array( 'Reply-To: ' . $reply ) : array();
+		$sent    = 0;
+		$failed  = array();
+		foreach ( $ids as $eid ) {
+			if ( ! isset( $to[ $eid ] ) ) {
+				continue;
+			}
+			$values = array(
+				'club'        => $to[ $eid ]['club'],
+				'name'        => $to[ $eid ]['name'],
+				'competition' => $c['title'],
+				'count'       => $counts[ $eid ] ?? 0,
+			);
+			if ( wp_mail( $to[ $eid ]['emails'], self::fill_mail( $subj, $values ), self::fill_mail( $body, $values ), $headers ) ) {
+				++$sent;
+			} else {
+				$failed[] = $to[ $eid ]['club'];
+			}
+		}
+		$test   = class_exists( 'OWLM_Testmode' ) && OWLM_Testmode::on();
+		$log    = array_values( array_filter( (array) get_post_meta( $cid, '_owlm_mail_log', true ) ) );
+		$log[]  = array( 'date' => wp_date( 'Y-m-d H:i' ), 'subject' => $subj, 'count' => $sent + count( $failed ), 'test' => $test );
+		update_post_meta( $cid, '_owlm_mail_log', array_slice( $log, -50 ) );
+		if ( $failed && ! $test ) {
+			self::notice( 'error', sprintf( 'Mejlet skickades till %d föreningar. Det gick inte att skicka till %s.', $sent, implode( ', ', $failed ) ) );
+		} else {
+			self::notice( 'success', $test ? sprintf( 'Testläget är på, så %d mejl sparades under Owl → Testläge i stället för att skickas.', $sent + count( $failed ) ) : sprintf( 'Mejlet är skickat till %d %s.', $sent, 1 === $sent ? 'förening' : 'föreningar' ) );
+		}
+		self::go( $back );
 	}
 
 	private static function notice( $type, $message ) {

@@ -57,6 +57,10 @@ En lyftare kan bara vara anmäld en gång per tävling. Försöker en annan anm�
 
 Under Anmälda finns knappen Verifikat för bokföringen. Den ger en Excel-fil per tävling med tre blad: Verifikat (intäkt, återbetalt, avgift till Stripe och netto till bankkontot), Betalningar (en rad per order med datum, ordernummer, förening, antal lyftare, belopp, avgift och netto) och Per förening (anmälda lyftare, betalda platser, obetalda och betalt belopp). Avgiften hämtas från WooPayments på varje order. Kolumnen Tävlade fylls i för hand efter tävlingen.
 
+## Mejl till anmälda föreningar
+
+Under Anmälda finns fliken Skicka mejl. Där väljer du vilka föreningar som ska få mejlet, alla är förvalda, och skriver ämne och meddelande. Varje förening får ett eget mejl till kontaktpersonen och kontot som anmälde, så ingen ser de andras adresser. {förening}, {kontaktperson}, {tävling} och {antal} byts mot rätt uppgifter. Svar går till sajtens e-postadress. Skickade mejl listas under formuläret. I testläget sparas mejlen i stället för att skickas.
+
 ## Föreningskonton
 
 Föreningen loggar in eller skapar konto direkt på anmälningssidan. Förening är obligatorisk och väljs ur listan under Föreningar och distrikt i inställningarna, med "Annan förening" som reserv. Stavningen rättas till listans namn, utan att gå via wp-login eller WooCommerce. Inloggad ser man en rad överst med Mina anmälningar och Logga ut. Mina anmälningar finns på anmälningssidan med `?owlm_mina=1`.
