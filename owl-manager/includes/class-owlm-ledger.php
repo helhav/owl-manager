@@ -12,6 +12,115 @@ class OWLM_Ledger {
 
 	public static function init() {
 		add_action( 'admin_post_owlm_export_ledger', array( __CLASS__, 'download' ) );
+		add_action( 'admin_post_owlm_mail_ledger', array( __CLASS__, 'mail' ) );
+	}
+
+	const RECIPIENTS = 'owlm_ledger_recipients';
+
+	/** Sparade adresser att skicka verifikat till, t.ex. kassören. */
+	public static function recipients() {
+		return array_values( array_filter( array_map( 'sanitize_email', (array) get_option( self::RECIPIENTS, array() ) ) ) );
+	}
+
+	/** Litet formulär för att mejla verifikatet, visas under Anmälda. */
+	public static function mail_form( array $c ) {
+		$saved = self::recipients();
+		echo '<details class="owlm-ledger-mail" style="display:inline-block;vertical-align:top"><summary class="button">Mejla verifikat</summary>';
+		printf( '<form method="post" action="%s" style="margin-top:8px;padding:12px;background:#fff;border:1px solid #c3c4c7;border-radius:4px;max-width:520px">', esc_url( admin_url( 'admin-post.php' ) ) );
+		wp_nonce_field( 'owlm_export_' . $c['id'] );
+		printf( '<input type="hidden" name="action" value="owlm_mail_ledger"><input type="hidden" name="competition" value="%d">', (int) $c['id'] );
+		if ( $saved ) {
+			echo '<p style="margin-top:0"><strong>Skicka till</strong></p>';
+			foreach ( $saved as $i => $mail ) {
+				printf( '<label style="display:block;margin:4px 0"><input type="checkbox" name="to[]" value="%1$s"%2$s> %1$s</label>', esc_attr( $mail ), 0 === $i ? ' checked' : '' );
+			}
+			echo '<p class="description" style="margin:4px 0 8px">Ta bort en sparad adress genom att kryssa i den och välja Glöm markerade.</p>';
+		}
+		echo '<p><label>Annan adress<br><input type="email" name="new" class="regular-text" placeholder="namn@exempel.se"></label><br><label><input type="checkbox" name="save" value="1" checked> Spara adressen till nästa gång</label></p>';
+		echo '<p style="margin-bottom:0"><button type="submit" class="button button-primary" name="do" value="send">Skicka verifikatet</button>';
+		if ( $saved ) {
+			echo ' <button type="submit" class="button-link" name="do" value="forget" style="margin-left:8px">Glöm markerade</button>';
+		}
+		echo '</p></form></details>';
+	}
+
+	public static function mail() {
+		$id = absint( $_POST['competition'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( ! current_user_can( OWLM_Export::capability() ) ) {
+			wp_die( 'Du har inte behörighet.', 403 );
+		}
+		check_admin_referer( 'owlm_export_' . $id );
+		$c     = OWLM_Competitions::get( $id );
+		$back  = OWLM_Entries_Admin::url( $id, 'foreningar' );
+		$saved = self::recipients();
+		$picked = array_values( array_intersect( array_map( 'sanitize_email', (array) wp_unslash( $_POST['to'] ?? array() ) ), $saved ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$new    = sanitize_email( wp_unslash( $_POST['new'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$notice = static function ( $type, $msg ) {
+			set_transient( 'owlm_admin_notice_' . get_current_user_id(), array( $type, $msg ), 60 );
+		};
+		if ( 'forget' === sanitize_key( $_POST['do'] ?? '' ) ) {
+			update_option( self::RECIPIENTS, array_values( array_diff( $saved, $picked ) ), false );
+			$notice( 'success', 'De markerade adresserna är borttagna.' );
+			wp_safe_redirect( $back );
+			exit;
+		}
+		if ( '' !== trim( (string) wp_unslash( $_POST['new'] ?? '' ) ) && ! is_email( $new ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+			$notice( 'error', 'Adressen ser inte ut som en e-postadress. Inget är skickat.' );
+			wp_safe_redirect( $back );
+			exit;
+		}
+		if ( $new && ! empty( $_POST['save'] ) && ! in_array( $new, $saved, true ) ) {
+			$saved[] = $new;
+			update_option( self::RECIPIENTS, $saved, false );
+		}
+		$to = array_values( array_unique( array_filter( array_merge( $picked, array( $new ) ) ) ) );
+		if ( ! $c || ! $to ) {
+			$notice( 'error', 'Välj eller skriv minst en e-postadress.' );
+			wp_safe_redirect( $back );
+			exit;
+		}
+		list( $path, $sheets ) = self::build( $c );
+		$rows = $sheets[0]['rows'];
+		$body = sprintf(
+			"Hej!\n\nHär kommer verifikatet för %s.\n\nIntäkt: %s kr\nAvgift till Stripe: %s kr\nNetto till bankkontot: %s kr\nBetalda lyftarplatser: %s\n\nAlla betalningar och avstämningen per förening finns i bifogad Excel-fil.\n\nHälsningar\n%s",
+			$c['title'],
+			number_format_i18n( (float) $rows[10][1], 2 ),
+			number_format_i18n( abs( (float) $rows[12][1] ), 2 ),
+			number_format_i18n( (float) $rows[13][1], 2 ),
+			(int) $rows[14][1],
+			wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES )
+		);
+		$reply = sanitize_email( (string) get_option( 'admin_email' ) );
+		$ok    = wp_mail( $to, 'Verifikat: ' . $c['title'], $body, $reply ? array( 'Reply-To: ' . $reply ) : array(), array( $path ) );
+		wp_delete_file( $path );
+		@rmdir( dirname( $path ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		$notice( $ok ? 'success' : 'error', $ok ? 'Verifikatet är skickat till ' . implode( ', ', $to ) . '.' : 'Det gick inte att skicka verifikatet.' );
+		wp_safe_redirect( $back );
+		exit;
+	}
+
+	/**
+	 * Skapar verifikatet som fil med ett läsbart namn.
+	 *
+	 * @return array array( sökväg, blad )
+	 */
+	public static function build( array $c ) {
+		$id      = (int) $c['id'];
+		$entries = array();
+		foreach ( OWLM_Registrations::entries_for_competition( $id ) as $e ) {
+			$entries[ (int) $e->id ] = $e;
+		}
+		$counts = array();
+		foreach ( OWLM_Registrations::lifters_for_competition( $id ) as $l ) {
+			$counts[ (int) $l->entry_id ] = ( $counts[ (int) $l->entry_id ] ?? 0 ) + 1;
+		}
+		$org    = wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
+		$sheets = self::sheets( $c, self::orders( $id, $entries ), $entries, $counts, $org, wp_date( 'Y-m-d' ) );
+		$dir    = trailingslashit( get_temp_dir() ) . 'owlm-' . wp_generate_password( 12, false );
+		wp_mkdir_p( $dir );
+		$path = $dir . '/' . sanitize_file_name( 'Verifikat-' . $c['title'] . '.xlsx' );
+		OWLM_Xlsx::write_book( $path, $sheets );
+		return array( $path, $sheets );
 	}
 
 	public static function url( $competition_id ) {
@@ -174,18 +283,7 @@ class OWLM_Ledger {
 		if ( ! $c ) {
 			wp_die( 'Tävlingen finns inte.', 404 );
 		}
-		$entries = array();
-		foreach ( OWLM_Registrations::entries_for_competition( $id ) as $e ) {
-			$entries[ (int) $e->id ] = $e;
-		}
-		$counts = array();
-		foreach ( OWLM_Registrations::lifters_for_competition( $id ) as $l ) {
-			$counts[ (int) $l->entry_id ] = ( $counts[ (int) $l->entry_id ] ?? 0 ) + 1;
-		}
-		$org    = wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
-		$sheets = self::sheets( $c, self::orders( $id, $entries ), $entries, $counts, $org, wp_date( 'Y-m-d' ) );
-		$tmp    = wp_tempnam( 'owlm' );
-		OWLM_Xlsx::write_book( $tmp, $sheets );
-		OWLM_Export::send( $tmp, sanitize_file_name( 'Verifikat-' . $c['title'] . '.xlsx' ), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' );
+		list( $path ) = self::build( $c );
+		OWLM_Export::send( $path, basename( $path ), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' );
 	}
 }

@@ -52,6 +52,10 @@ class OWLM_Testmode {
 			'message' => mb_substr( (string) ( $atts['message'] ?? '' ), 0, 60000 ),
 			'html'    => false !== stripos( $headers, 'text/html' ) || (bool) preg_match( '/<(html|body|p|table|div)\b/i', (string) ( $atts['message'] ?? '' ) ),
 		);
+		$files = array_filter( (array) ( $atts['attachments'] ?? array() ) );
+		if ( $files ) {
+			$entry['attachments'] = implode( ', ', array_map( 'wp_basename', $files ) );
+		}
 		$log = get_option( self::LOG, array() );
 		$log = is_array( $log ) ? $log : array();
 		array_unshift( $log, $entry );
@@ -169,7 +173,7 @@ class OWLM_Testmode {
 				</form>
 				<?php foreach ( $log as $m ) : ?>
 					<details class="owlm-mail">
-						<summary><span><?php echo esc_html( mysql2date( 'j M H:i', $m['time'] ) ); ?></span> <strong><?php echo esc_html( $m['subject'] ); ?></strong> <span>till <?php echo esc_html( $m['to'] ); ?></span></summary>
+						<summary><span><?php echo esc_html( mysql2date( 'j M H:i', $m['time'] ) ); ?></span> <strong><?php echo esc_html( $m['subject'] ); ?></strong> <span>till <?php echo esc_html( $m['to'] ); ?></span><?php if ( ! empty( $m['attachments'] ) ) : ?> <span>&#128206; <?php echo esc_html( $m['attachments'] ); ?></span><?php endif; ?></summary>
 						<?php if ( ! empty( $m['html'] ) ) : ?>
 							<iframe sandbox="" srcdoc="<?php echo esc_attr( $m['message'] ); ?>"></iframe>
 						<?php else : ?>

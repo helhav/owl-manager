@@ -51,6 +51,7 @@ require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-competitions
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-account.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-ledger.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-import.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-entries-admin.php';
 
 $GLOBALS['owlm_failures'] = 0;
 function check( $cond, $label ) {

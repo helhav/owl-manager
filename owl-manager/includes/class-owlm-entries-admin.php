@@ -53,18 +53,77 @@ class OWLM_Entries_Admin {
 	/* Sidan                                                               */
 	/* ------------------------------------------------------------------ */
 
-	public static function page() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		$competitions = get_posts(
+	/**
+	 * Tävlingarna i rullgardinen: öppna först, sedan kommande, dolda och avslutade.
+	 * Närmast i tid kommer först i varje grupp, avslutade med den senaste först.
+	 *
+	 * @return array[] etikett => lista med tävlingar
+	 */
+	public static function competition_groups() {
+		$posts = get_posts(
 			array(
 				'post_type'      => OWLM_Competitions::POST_TYPE,
 				'post_status'    => array( 'publish', 'draft', 'private' ),
-				'posts_per_page' => 200,
-				'orderby'        => 'date',
-				'order'          => 'DESC',
+				'posts_per_page' => 500,
 			)
 		);
-		$current = absint( $_GET['competition'] ?? ( $competitions[0]->ID ?? 0 ) );
+		$list = array();
+		foreach ( $posts as $p ) {
+			$c = OWLM_Competitions::get( $p->ID );
+			if ( $c ) {
+				$list[] = $c;
+			}
+		}
+		return self::group_competitions( $list, wp_date( 'Y-m-d' ) );
+	}
+
+	/**
+	 * Delar upp tävlingar i grupper. Ren funktion så att den går att testa.
+	 *
+	 * @param array[] $list  tävlingar från OWLM_Competitions::get()
+	 * @param string  $today Y-m-d
+	 */
+	public static function group_competitions( array $list, $today ) {
+		$groups = array( 'Öppna för anmälan' => array(), 'Kommande' => array(), 'Dolda' => array(), 'Avslutade' => array() );
+		foreach ( $list as $c ) {
+			$date = (string) ( $c['date'] ?? '' );
+			if ( '' !== $date && $date < $today ) {
+				$key = 'Avslutade';
+			} elseif ( ! $c['published'] || OWLM_Data::STATUS_HIDDEN === $c['status'] ) {
+				$key = 'Dolda';
+			} elseif ( OWLM_Data::STATUS_OPEN === $c['status'] ) {
+				$key = 'Öppna för anmälan';
+			} else {
+				$key = 'Kommande';
+			}
+			$groups[ $key ][] = $c;
+		}
+		$asc = static function ( $a, $b ) {
+			// Tävlingar utan datum hamnar sist i gruppen.
+			$x = '' === (string) $a['date'] ? '9999' : $a['date'];
+			$y = '' === (string) $b['date'] ? '9999' : $b['date'];
+			return strcmp( $x, $y ) ?: strcmp( $a['title'], $b['title'] );
+		};
+		foreach ( array( 'Öppna för anmälan', 'Kommande', 'Dolda' ) as $key ) {
+			usort( $groups[ $key ], $asc );
+		}
+		usort( $groups['Avslutade'], static function ( $a, $b ) use ( $asc ) {
+			return $asc( $b, $a );
+		} );
+		return $groups;
+	}
+
+	public static function page() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended
+		$groups  = self::competition_groups();
+		$first   = 0;
+		foreach ( $groups as $list ) {
+			if ( $list ) {
+				$first = $list[0]['id'];
+				break;
+			}
+		}
+		$current = absint( $_GET['competition'] ?? $first );
 		$c       = $current ? OWLM_Competitions::get( $current ) : null;
 		$tab     = sanitize_key( $_GET['tab'] ?? 'foreningar' );
 		$tab     = isset( self::tabs()[ $tab ] ) ? $tab : 'foreningar';
@@ -80,8 +139,14 @@ class OWLM_Entries_Admin {
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::SLUG ); ?>">
 				<input type="hidden" name="tab" value="<?php echo esc_attr( $tab ); ?>">
 				<select name="competition" onchange="this.form.submit()">
-					<?php foreach ( $competitions as $p ) : ?>
-						<option value="<?php echo (int) $p->ID; ?>" <?php selected( $current, $p->ID ); ?>><?php echo esc_html( $p->post_title ); ?></option>
+					<?php foreach ( $groups as $label => $list ) : ?>
+						<?php if ( $list ) : ?>
+							<optgroup label="<?php echo esc_attr( $label ); ?>">
+								<?php foreach ( $list as $p ) : ?>
+									<option value="<?php echo (int) $p['id']; ?>" <?php selected( $current, $p['id'] ); ?>><?php echo esc_html( $p['title'] . ( $p['date'] ? ' (' . $p['date'] . ')' : '' ) ); ?></option>
+								<?php endforeach; ?>
+							</optgroup>
+						<?php endif; ?>
 					<?php endforeach; ?>
 				</select>
 			</form>
@@ -109,7 +174,9 @@ class OWLM_Entries_Admin {
 			echo '</nav>';
 
 			$export = wp_nonce_url( admin_url( 'admin-post.php?action=owlm_export&competition=' . $c['id'] ), 'owlm_export_' . $c['id'] );
-			printf( '<p><a class="button" href="%s">Ladda ner OWLCMS-fil</a> <a class="button" href="%s" title="Betalningar, avgifter och netto för bokföringen, med avstämning per förening">Verifikat för bokföringen</a> <a class="button" href="%s" target="_blank" rel="noopener">Förhandsgranska tävlingen</a></p>', esc_url( $export ), esc_url( OWLM_Ledger::url( $c['id'] ) ), esc_url( OWLM_Frontend::preview_url( $c['id'] ) ) );
+			printf( '<div class="owlm-admin-actions" style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;margin:1em 0"><a class="button" href="%s">Ladda ner OWLCMS-fil</a> <a class="button" href="%s" title="Betalningar, avgifter och netto för bokföringen, med avstämning per förening">Verifikat för bokföringen</a> ', esc_url( $export ), esc_url( OWLM_Ledger::url( $c['id'] ) ) );
+			OWLM_Ledger::mail_form( $c );
+			printf( ' <a class="button" href="%s" target="_blank" rel="noopener">Förhandsgranska tävlingen</a></div>', esc_url( OWLM_Frontend::preview_url( $c['id'] ) ) );
 
 			if ( 'lyftare' === $tab ) {
 				if ( $edit || $add ) {

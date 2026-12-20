@@ -57,6 +57,10 @@ En lyftare kan bara vara anmäld en gång per tävling. Försöker en annan anm�
 
 Under Anmälda finns knappen Verifikat för bokföringen. Den ger en Excel-fil per tävling med tre blad: Verifikat (intäkt, återbetalt, avgift till Stripe och netto till bankkontot), Betalningar (en rad per order med datum, ordernummer, förening, antal lyftare, belopp, avgift och netto) och Per förening (anmälda lyftare, betalda platser, obetalda och betalt belopp). Avgiften hämtas från WooPayments på varje order. Kolumnen Tävlade fylls i för hand efter tävlingen.
 
+Med Mejla verifikat skickas samma fil som bilaga. Skriv en adress, till exempel kassörens, och låt Spara adressen till nästa gång vara ikryssad. Nästa gång räcker det att kryssa i den sparade adressen. Glöm markerade tar bort sparade adresser.
+
+Rullgardinen med tävlingar under Anmälda visar öppna tävlingar först, närmast i tid överst. Sedan kommer låsta, dolda och till sist avslutade. Sidan öppnas på den närmaste öppna tävlingen.
+
 ## Mejl till anmälda föreningar
 
 Under Anmälda finns fliken Skicka mejl. Där väljer du vilka föreningar som ska få mejlet, alla är förvalda, och skriver ämne och meddelande. Varje förening får ett eget mejl till kontaktpersonen och kontot som anmälde, så ingen ser de andras adresser. {förening}, {kontaktperson}, {tävling} och {antal} byts mot rätt uppgifter. Svar går till sajtens e-postadress. Skickade mejl listas under formuläret. I testläget sparas mejlen i stället för att skickas.

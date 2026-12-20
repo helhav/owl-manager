@@ -420,6 +420,27 @@ unset( $le[14] );
 $ls2 = OWLM_Ledger::sheets( $lc, $lo, $le, array( 13 => 3 ), 'Stockholms TF', '2026-12-19' );
 check( 'Borttagen anmälan: Nordic AK' === $ls2[2]['rows'][2][0], 'betalning till borttagen anmälan syns per förening' );
 
+echo "\nTävlingar i Anmälda\n";
+$mk = static function ( $id, $title, $date, $status, $pub = true ) {
+	return array( 'id' => $id, 'title' => $title, 'date' => $date, 'status' => $status, 'published' => $pub );
+};
+$gr = OWLM_Entries_Admin::group_competitions(
+	array(
+		$mk( 4, 'Omg 4', '2027-05-01', 'hidden' ),
+		$mk( 2, 'Omg 2', '2027-03-01', 'open' ),
+		$mk( 1, 'Omg 1', '2027-02-06', 'open' ),
+		$mk( 5, 'Lag-SM', '2027-04-01', 'open', false ),
+		$mk( 6, 'Gammal', '2026-10-01', 'locked' ),
+		$mk( 7, 'Äldre', '2026-09-01', 'open' ),
+		$mk( 3, 'Låst', '2027-01-15', 'locked' ),
+	),
+	'2026-12-20'
+);
+check( array( 1, 2 ) === array_column( $gr['Öppna för anmälan'], 'id' ), 'öppna först, närmast i tid överst' );
+check( array( 3 ) === array_column( $gr['Kommande'], 'id' ), 'låsta kommande i egen grupp' );
+check( array( 5, 4 ) === array_column( $gr['Dolda'], 'id' ), 'dolda och opublicerade sist av de kommande' );
+check( array( 6, 7 ) === array_column( $gr['Avslutade'], 'id' ), 'avslutade med den senaste först' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );
