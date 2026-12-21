@@ -1221,7 +1221,7 @@ class OWLM_Frontend {
 			echo '<p class="owlm-empty">Inga lyftare är anmälda än.</p></div>';
 			return ob_get_clean();
 		}
-		printf( '<p class="owlm-overview-sum"><strong>%d</strong> lyftare från <strong>%d</strong> föreningar</p>', count( $rows ), count( $clubs ) );
+		printf( '<p class="owlm-overview-sum"><strong>%d</strong> lyftare från <strong>%d</strong> %s</p>', count( $rows ), count( $clubs ), 1 === count( $clubs ) ? 'förening' : 'föreningar' );
 		if ( $records ) {
 			$n = count( $records );
 			printf(
