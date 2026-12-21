@@ -172,7 +172,8 @@ class OWLM_Frontend {
 					continue;
 				}
 				$count  = count( OWLM_Registrations::get_lifters( $e->id ) );
-				$unpaid = OWLM_Registrations::unpaid_count( $e, $count );
+				$unpaid  = OWLM_Registrations::unpaid_count( $e, $count );
+				$pending = OWLM_Invoice::pending_for_competition( (int) $e->competition_id )[ (int) $e->id ] ?? array();
 				echo '<li class="owlm-card">';
 				printf( '<h3>%s</h3>', esc_html( $c['title'] ) );
 				printf( '<p class="owlm-meta">%s</p>', esc_html( self::date_place( $c ) ) );
@@ -182,6 +183,16 @@ class OWLM_Frontend {
 					(int) $e->paid_slots,
 					$unpaid ? ' <span class="owlm-badge owlm-badge--warn">' . (int) $unpaid . ' obetalda</span>' : ''
 				);
+				foreach ( $pending as $p ) {
+					printf(
+						'<p class="owlm-invoice-due%s">Faktura %s på %s kr, betala senast %s.%s</p>',
+						$p['overdue'] ? ' owlm-invoice-due--late' : '',
+						esc_html( $p['number'] ),
+						esc_html( number_format_i18n( $p['amount'], 0 ) ),
+						esc_html( $p['due'] ),
+						$p['url'] ? ' <a href="' . esc_url( $p['url'] ) . '" target="_blank" rel="noopener">Visa och betala</a>' : ''
+					);
+				}
 				self::render_schedule( $c, $e );
 				printf(
 					'<a class="owlm-btn" href="%s">%s</a>',
@@ -366,6 +377,7 @@ class OWLM_Frontend {
 		$note     = $entry ? (string) $entry->note : '';
 		$teams    = $entry ? array_filter( explode( ',', (string) $entry->team_types ) ) : array();
 		$paid     = $entry ? (int) $entry->paid_slots : 0;
+		$invoiced = $entry ? OWLM_Invoice::pending_slots( $entry ) : 0;
 		$lifters  = $entry ? array_map( 'get_object_vars', OWLM_Registrations::get_lifters( $entry->id ) ) : array();
 		$posted   = false;
 		$officials = $entry ? array_map( 'get_object_vars', OWLM_Registrations::get_officials( $entry->id ) ) : array();
@@ -415,7 +427,7 @@ class OWLM_Frontend {
 				<p class="owlm-notice">Anmälan är stängd för ändringar. Kontakta arrangören om något behöver rättas.</p>
 			<?php endif; ?>
 
-			<form method="post" class="owlm-form" novalidate data-paid="<?php echo (int) $paid; ?>">
+			<form method="post" class="owlm-form" novalidate data-paid="<?php echo (int) ( $paid + $invoiced ); ?>">
 				<?php wp_nonce_field( 'owlm_save_' . $c['id'], 'owlm_nonce' ); ?>
 				<input type="hidden" name="owlm_action" value="save">
 				<input type="hidden" name="competition" value="<?php echo (int) $c['id']; ?>">
@@ -512,7 +524,7 @@ class OWLM_Frontend {
 				<div class="owlm-summary" data-owlm-summary aria-live="polite">
 					<div>
 						<strong data-owlm-count>0</strong> lyftare,
-						<strong><?php echo (int) $paid; ?></strong> betalda platser.
+						<strong><?php echo (int) $paid; ?></strong> betalda platser<?php echo $invoiced ? ', <strong>' . (int) $invoiced . '</strong> på obetald faktura' : ''; ?>.
 						<span data-owlm-due></span>
 					</div>
 					<?php if ( $c['price'] > 0 && OWLM_WooCommerce::active() ) : ?>
@@ -1099,7 +1111,8 @@ class OWLM_Frontend {
 		}
 
 		$entry = OWLM_Registrations::get_entry_by_id( $entry_id );
-		$due   = OWLM_Registrations::unpaid_count( $entry, count( $lifters ) ) + $extra;
+		// Platser som redan ligger på en obetald faktura ska inte faktureras igen.
+		$due   = max( 0, OWLM_Registrations::unpaid_count( $entry, count( $lifters ) ) - OWLM_Invoice::pending_slots( $entry ) ) + $extra;
 
 		do_action( 'owlm_entry_saved', $entry, $c, $lifters );
 

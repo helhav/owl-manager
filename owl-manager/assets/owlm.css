@@ -289,3 +289,7 @@
 }
 .owlm-clubcount li { align-items: flex-start; }
 .owlm-clubteams { display: block; font-size: .78rem; color: var(--owlm-muted); margin-top: .1rem; line-height: 1.3; }
+
+/* Obetald faktura under Mina anmälningar */
+.owlm-invoice-due { font-size: .9rem; padding: .4rem .6rem; border-left: 3px solid #dba617; background: #fcf9e8; margin: .4rem 0; }
+.owlm-invoice-due--late { border-color: #b32d2e; background: #fcf0f1; }

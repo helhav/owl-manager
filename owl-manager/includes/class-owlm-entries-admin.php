@@ -264,9 +264,22 @@ class OWLM_Entries_Admin {
 		printf( '<input type="hidden" name="action" value="owlm_admin_entry"><input type="hidden" name="do" value="delete"><input type="hidden" name="competition" value="%d">', (int) $c['id'] );
 		echo '<div class="owlm-toolbar"><button type="submit" class="button" data-owlm-bulk-delete disabled>Ta bort markerade anmälningar</button><span class="description">Lyftarna och domarna i anmälan tas bort. Betalningar i WooCommerce påverkas inte, återbetala dem där vid behov.</span></div>';
 		echo '<table class="widefat striped"><thead><tr><td class="check-column"><input type="checkbox" data-owlm-check-all aria-label="Markera alla"></td><th>Förening</th><th>Kontaktperson</th><th>E-post</th><th>Telefon</th><th>Lag</th><th style="text-align:right">Lyftare</th><th style="text-align:right">Domare</th><th style="text-align:right">Betalda</th><th style="text-align:right">Obetalda</th><th>Meddelande</th></tr></thead><tbody>';
+		$invoices = OWLM_Invoice::pending_for_competition( $c['id'] );
 		foreach ( $entries as $e ) {
 			$count  = $nl[ $e->id ] ?? 0;
 			$unpaid = OWLM_Registrations::unpaid_count( $e, $count );
+			$owed   = $unpaid ? '<strong style="color:#b32d2e">' . (int) $unpaid . '</strong>' : '0';
+			foreach ( $invoices[ (int) $e->id ] ?? array() as $inv ) {
+				$owed .= sprintf(
+					'<div style="font-size:12px;white-space:nowrap;color:%s">Faktura %s, %s %s<br>%s<a href="%s">Skicka igen</a></div>',
+					$inv['overdue'] ? '#b32d2e' : '#646970',
+					esc_html( $inv['number'] ),
+					$inv['overdue'] ? 'förföll' : 'förfaller',
+					esc_html( $inv['due'] ),
+					$inv['url'] ? '<a href="' . esc_url( $inv['url'] ) . '" target="_blank" rel="noopener">Visa</a> | ' : '',
+					esc_url( OWLM_Invoice::remind_url( $inv['order'] ) )
+				);
+			}
 			$user   = $e->user_id ? get_userdata( $e->user_id ) : null;
 			$mail   = ! empty( $e->contact_email ) ? $e->contact_email : ( $user ? $user->user_email : '' );
 			$labels = array_map(
@@ -287,7 +300,7 @@ class OWLM_Entries_Admin {
 				(int) $count,
 				(int) ( $no[ $e->id ] ?? 0 ),
 				(int) $e->paid_slots,
-				$unpaid ? '<strong style="color:#b32d2e">' . (int) $unpaid . '</strong>' : '0',
+				$owed,
 				esc_html( (string) $e->note ),
 				(int) $e->id,
 				esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=owlm_admin_entry&do=delete&competition=' . $c['id'] . '&entries[]=' . $e->id ), 'owlm_admin_' . $c['id'] ) )

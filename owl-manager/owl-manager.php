@@ -39,6 +39,7 @@ require_once OWLM_DIR . 'includes/class-owlm-results.php';
 require_once OWLM_DIR . 'includes/class-owlm-records.php';
 require_once OWLM_DIR . 'includes/class-owlm-clubs-admin.php';
 require_once OWLM_DIR . 'includes/class-owlm-ledger.php';
+require_once OWLM_DIR . 'includes/class-owlm-invoice.php';
 
 register_activation_hook( __FILE__, array( 'OWLM_Install', 'activate' ) );
 
@@ -57,6 +58,7 @@ add_action(
 		OWLM_Entries_Admin::init();
 		OWLM_Clubs_Admin::init();
 		OWLM_Ledger::init();
+		OWLM_Invoice::init();
 		OWLM_Schedule_Admin::init();
 		OWLM_Shortcuts::init();
 		OWLM_Testmode::init();

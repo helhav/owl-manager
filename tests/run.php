@@ -441,6 +441,22 @@ check( array( 3 ) === array_column( $gr['Kommande'], 'id' ), 'låsta kommande i 
 check( array( 5, 4 ) === array_column( $gr['Dolda'], 'id' ), 'dolda och opublicerade sist av de kommande' );
 check( array( 6, 7 ) === array_column( $gr['Avslutade'], 'id' ), 'avslutade med den senaste först' );
 
+echo "\nFaktura via Stripe\n";
+if ( ! defined( 'DAY_IN_SECONDS' ) ) {
+	define( 'DAY_IN_SECONDS', 86400 );
+}
+check( '2026-12-31' === OWLM_Invoice::due_date( 10, '2027-01-30', '2026-12-21' ), 'förfaller tio dagar efter anmälan' );
+check( '2027-01-30' === OWLM_Invoice::due_date( 10, '2027-01-30', '2027-01-25' ), 'men senast sista anmälningsdag' );
+check( '2027-02-02' === OWLM_Invoice::due_date( 10, '2027-01-30', '2027-02-01' ), 'efter anmälningsstopp förfaller den tidigast dagen efter' );
+check( '2027-01-04' === OWLM_Invoice::due_date( 14, '', '2026-12-21' ), 'utan anmälningsstopp gäller bara betaltiden' );
+$body = '{"type":"invoice.paid"}';
+$t    = 1766300000;
+$sig  = 't=' . $t . ',v1=' . hash_hmac( 'sha256', $t . '.' . $body, 'whsec_test' );
+check( OWLM_Invoice::verify( $body, $sig, 'whsec_test', $t + 10 ), 'giltig signatur från Stripe godkänns' );
+check( ! OWLM_Invoice::verify( $body . ' ', $sig, 'whsec_test', $t + 10 ), 'ändrat innehåll avvisas' );
+check( ! OWLM_Invoice::verify( $body, $sig, 'whsec_annan', $t + 10 ), 'fel nyckel avvisas' );
+check( ! OWLM_Invoice::verify( $body, $sig, 'whsec_test', $t + 600 ), 'gammal händelse avvisas' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

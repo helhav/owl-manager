@@ -137,7 +137,7 @@ class OWLM_Ledger {
 		if ( ! function_exists( 'wc_get_orders' ) ) {
 			return array();
 		}
-		$statuses = array_diff( array_keys( wc_get_order_statuses() ), array( 'wc-pending', 'wc-failed', 'wc-cancelled', 'wc-checkout-draft' ) );
+		$statuses = array_diff( array_keys( wc_get_order_statuses() ), array( 'wc-pending', 'wc-on-hold', 'wc-failed', 'wc-cancelled', 'wc-checkout-draft' ) );
 		$out      = array();
 		foreach ( wc_get_orders( array( 'limit' => -1, 'status' => $statuses, 'orderby' => 'date', 'order' => 'ASC' ) ) as $order ) {
 			if ( ! $order instanceof WC_Order ) {
@@ -170,7 +170,7 @@ class OWLM_Ledger {
 				'qty'      => $qty,
 				'amount'   => round( (float) $order->get_total() * $share, 2 ),
 				'refunded' => round( (float) $order->get_total_refunded() * $share, 2 ),
-				'fee'      => round( (float) $order->get_meta( '_wcpay_transaction_fee' ) * $share, 2 ),
+				'fee'      => round( (float) ( $order->get_meta( '_wcpay_transaction_fee' ) ?: $order->get_meta( '_owlm_stripe_fee' ) ) * $share, 2 ),
 				'method'   => (string) $order->get_payment_method_title(),
 				'status'   => function_exists( 'wc_get_order_status_name' ) ? wc_get_order_status_name( $order->get_status() ) : $order->get_status(),
 			);
