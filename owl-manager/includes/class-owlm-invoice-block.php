@@ -18,8 +18,7 @@ final class OWLM_Invoice_Block extends AbstractPaymentMethodType {
 	}
 
 	public function is_active() {
-		$gateways = WC()->payment_gateways() ? WC()->payment_gateways()->payment_gateways() : array();
-		return isset( $gateways[ $this->name ] ) && $gateways[ $this->name ]->is_available();
+		return OWLM_Invoice::enabled();
 	}
 
 	public function get_payment_method_script_handles() {

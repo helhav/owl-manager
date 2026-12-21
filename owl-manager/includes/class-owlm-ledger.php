@@ -139,7 +139,7 @@ class OWLM_Ledger {
 		}
 		$statuses = array_diff( array_keys( wc_get_order_statuses() ), array( 'wc-pending', 'wc-on-hold', 'wc-failed', 'wc-cancelled', 'wc-checkout-draft' ) );
 		$out      = array();
-		foreach ( wc_get_orders( array( 'limit' => -1, 'status' => $statuses, 'orderby' => 'date', 'order' => 'ASC' ) ) as $order ) {
+		foreach ( wc_get_orders( array( 'limit' => 5000, 'status' => $statuses, 'orderby' => 'date', 'order' => 'ASC' ) ) as $order ) {
 			if ( ! $order instanceof WC_Order ) {
 				continue;
 			}

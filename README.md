@@ -60,6 +60,14 @@ Med Mejla verifikat skickas samma fil som bilaga. Skriv en adress, till exempel 
 
 Rullgardinen med tävlingar under Anmälda visar öppna tävlingar först, närmast i tid överst. Sedan kommer låsta, dolda och till sist avslutade. Sidan öppnas på den närmaste öppna tävlingen.
 
+## Faktura via Stripe
+
+Föreningar kan välja Faktura i kassan i stället för kort. Fakturan skapas i förbundets eget Stripe-konto och skickas av Stripe med förbundets logga. Ordern ligger som Väntar tills fakturan är betald. Då meddelar Stripe sajten och anmälan får sina betalda platser automatiskt. Stripes avgift kommer med i verifikatet.
+
+Förfallodagen är betaltiden från anmälan, inställd per tävling (standard 10 dagar), men aldrig senare än sista anmälningsdag. Obetalda fakturor syns under Anmälda > Föreningar med förfallodag och en länk för att skicka fakturan igen. Föreningen ser fakturan under Mina anmälningar. Platser som redan ligger på en obetald faktura faktureras inte igen när föreningen ändrar sin anmälan.
+
+Inställningar: WooCommerce > Inställningar > Betalningar > Faktura (Stripe). Fyll i en hemlig nyckel från Stripe och signeringsnyckeln för en webhook till `/wp-json/owlm/v1/stripe` med händelserna invoice.paid, invoice.voided och invoice.marked_uncollectible. Betalsättet visas bara när varukorgen bara innehåller tävlingsanmälningar.
+
 ## Mejl till anmälda föreningar
 
 Under Anmälda finns fliken Skicka mejl. Där väljer du vilka föreningar som ska få mejlet, alla är förvalda, och skriver ämne och meddelande. Varje förening får ett eget mejl till kontaktpersonen och kontot som anmälde, så ingen ser de andras adresser. {förening}, {kontaktperson}, {tävling} och {antal} byts mot rätt uppgifter. Svar går till sajtens e-postadress. Skickade mejl listas under formuläret. I testläget sparas mejlen i stället för att skickas.

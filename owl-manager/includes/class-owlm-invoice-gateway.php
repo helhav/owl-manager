@@ -62,7 +62,7 @@ class OWLM_Invoice_Gateway extends WC_Payment_Gateway {
 		if ( ! parent::is_available() || '' === trim( (string) $this->get_option( 'secret_key' ) ) ) {
 			return false;
 		}
-		if ( is_admin() && ! wp_doing_ajax() ) {
+		if ( ( is_admin() && ! wp_doing_ajax() ) || ! did_action( 'wp_loaded' ) ) {
 			return true;
 		}
 		$cart = function_exists( 'WC' ) ? WC()->cart : null;

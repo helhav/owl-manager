@@ -391,7 +391,7 @@ class OWLM_Invoice {
 		}
 		$out   = array();
 		$today = wp_date( 'Y-m-d' );
-		foreach ( wc_get_orders( array( 'limit' => -1, 'status' => array( 'on-hold', 'pending' ), 'payment_method' => self::GATEWAY ) ) as $order ) {
+		foreach ( wc_get_orders( array( 'limit' => 500, 'status' => array( 'on-hold', 'pending' ), 'payment_method' => self::GATEWAY ) ) as $order ) {
 			if ( ! $order->get_meta( '_owlm_stripe_invoice' ) ) {
 				continue;
 			}
