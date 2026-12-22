@@ -255,10 +255,52 @@ class OWLM_Plusgiro {
 		return $out;
 	}
 
-	/** Sätter fakturanummer och förfallodag på en ny order. */
+	/**
+	 * Svenska bankfria dagar under ett år (utöver lördag och söndag).
+	 *
+	 * @return string[] Y-m-d
+	 */
+	public static function bank_holidays( $year ) {
+		$y = (int) $year;
+		// Påskdagen (gregoriansk beräkning).
+		$a     = $y % 19;
+		$b     = intdiv( $y, 100 );
+		$c     = $y % 100;
+		$h     = ( 19 * $a + $b - intdiv( $b, 4 ) - intdiv( 8 * $b + 13, 25 ) + 15 ) % 30;
+		$l     = ( 32 + 2 * ( $b % 4 ) + 2 * intdiv( $c, 4 ) - $h - ( $c % 4 ) ) % 7;
+		$m     = intdiv( $a + 11 * $h + 22 * $l, 451 );
+		$month = intdiv( $h + $l - 7 * $m + 114, 31 );
+		$day   = ( ( $h + $l - 7 * $m + 114 ) % 31 ) + 1;
+		$easter = gmmktime( 12, 0, 0, $month, $day, $y );
+		$rel    = static fn( $d ) => gmdate( 'Y-m-d', $easter + $d * DAY_IN_SECONDS );
+		$midsummer = '';
+		for ( $d = 19; $d <= 25; $d++ ) {
+			if ( 5 === (int) gmdate( 'N', gmmktime( 12, 0, 0, 6, $d, $y ) ) ) {
+				$midsummer = sprintf( '%04d-06-%02d', $y, $d );
+			}
+		}
+		return array(
+			"$y-01-01", "$y-01-06", $rel( -2 ), $rel( 1 ), "$y-05-01", $rel( 39 ), "$y-06-06",
+			$midsummer, "$y-12-24", "$y-12-25", "$y-12-26", "$y-12-31",
+		);
+	}
+
+	/** Första bankdagen efter $today (Y-m-d). */
+	public static function next_bank_day( $today ) {
+		$t = strtotime( $today . ' 12:00:00 UTC' );
+		for ( $i = 1; $i < 15; $i++ ) {
+			$d = gmdate( 'Y-m-d', $t + $i * DAY_IN_SECONDS );
+			if ( (int) gmdate( 'N', $t + $i * DAY_IN_SECONDS ) < 6 && ! in_array( $d, self::bank_holidays( (int) substr( $d, 0, 4 ) ), true ) ) {
+				return $d;
+			}
+		}
+		return gmdate( 'Y-m-d', $t + DAY_IN_SECONDS );
+	}
+
+	/** Sätter fakturanummer och förfallodag på en ny order. Fakturan ska betalas nästa bankdag. */
 	public static function prepare( $order ) {
 		$order->update_meta_data( '_owlm_pg_ref', self::reference( $order->get_order_number() ) );
-		$order->update_meta_data( '_owlm_invoice_due', OWLM_Invoice::order_due( $order ) );
+		$order->update_meta_data( '_owlm_invoice_due', self::next_bank_day( wp_date( 'Y-m-d' ) ) );
 		$order->save();
 	}
 

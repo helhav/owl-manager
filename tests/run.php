@@ -509,6 +509,10 @@ try {
 	$bad = true;
 }
 check( $bad, 'fel fil ger ett tydligt fel' );
+check( '2026-12-23' === OWLM_Plusgiro::next_bank_day( '2026-12-22' ), 'plusgirofakturan förfaller nästa bankdag' );
+check( '2026-12-28' === OWLM_Plusgiro::next_bank_day( '2026-12-23' ), 'julafton, juldagen, annandagen och helgen hoppas över' );
+check( '2027-03-30' === OWLM_Plusgiro::next_bank_day( '2027-03-25' ), 'påsken hoppas över' );
+check( '2027-01-07' === OWLM_Plusgiro::next_bank_day( '2027-01-05' ), 'trettondagen hoppas över' );
 
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";

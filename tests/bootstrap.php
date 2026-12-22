@@ -56,6 +56,9 @@ require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-plusgiro.php
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-import.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-entries-admin.php';
 
+if ( ! defined( 'DAY_IN_SECONDS' ) ) {
+	define( 'DAY_IN_SECONDS', 86400 );
+}
 $GLOBALS['owlm_failures'] = 0;
 function check( $cond, $label ) {
 	echo ( $cond ? "  ok   " : "  FAIL " ) . $label . "\n";

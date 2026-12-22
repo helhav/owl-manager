@@ -145,7 +145,7 @@ php tests/run.php
 
 ## Faktura till plusgiro
 
-Betalsättet **Faktura (plusgiro)** (`owlm_plusgiro`) ger föreningen en faktura att betala till förbundets plusgiro. Fakturanumret är `ANM-` plus ordernumret, så att det skiljs från kassörens egna nummerserie. Fakturan visas direkt efter köpet, kommer med i orderbekräftelsen och kan skrivas ut eller sparas som PDF.
+Betalsättet **Faktura (plusgiro)** (`owlm_plusgiro`) ger föreningen en faktura att betala till förbundets plusgiro. Fakturan ska betalas nästa bankdag (helger och svenska röda dagar räknas inte). Fakturanumret är `ANM-` plus ordernumret, så att det skiljs från kassörens egna nummerserie. Fakturan visas direkt efter köpet, kommer med i orderbekräftelsen och kan skrivas ut eller sparas som PDF.
 
 Pricka av betalningarna under **Tävlingsanmälan › Plusgiro**:
 
