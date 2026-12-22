@@ -1,0 +1,640 @@
+<?php
+/**
+ * Faktura med betalning till förbundets plusgiro, och avprickning från bankens fil.
+ *
+ * Föreningen väljer Faktura i kassan och får en faktura med plusgironummer och ett
+ * fakturanummer (ANM-839) att skriva som meddelande. Ordern väntar tills pengarna
+ * har kommit. Arrangören laddar ner kontohändelserna från Nordea som CSV och laddar
+ * upp filen här. Sajten letar upp fakturanumret och beloppet och visar vad som
+ * stämmer. Inget markeras som betalt förrän arrangören har godkänt det.
+ *
+ * @package OwlManager
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class OWLM_Plusgiro {
+
+	const GATEWAY = 'owlm_plusgiro';
+	const PREFIX  = 'ANM';
+	const DONE    = 'owlm_pg_done';
+	const SLUG    = 'owlm-plusgiro';
+
+	public static function init() {
+		add_filter( 'woocommerce_payment_gateways', array( __CLASS__, 'register_gateway' ) );
+		add_action( 'woocommerce_blocks_payment_method_type_registration', array( __CLASS__, 'register_block' ) );
+		add_action( 'woocommerce_thankyou_' . self::GATEWAY, array( __CLASS__, 'thankyou' ), 4 );
+		add_action( 'woocommerce_email_before_order_table', array( __CLASS__, 'email_note' ), 10, 3 );
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_print' ), 4 );
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
+		add_action( 'admin_post_owlm_pg_upload', array( __CLASS__, 'handle_upload' ) );
+		add_action( 'admin_post_owlm_pg_approve', array( __CLASS__, 'handle_approve' ) );
+	}
+
+	public static function register_gateway( $gateways ) {
+		if ( class_exists( 'WC_Payment_Gateway' ) ) {
+			require_once __DIR__ . '/class-owlm-plusgiro-gateway.php';
+			$gateways[] = 'OWLM_Plusgiro_Gateway';
+		}
+		return $gateways;
+	}
+
+	public static function register_block( $registry ) {
+		if ( class_exists( '\Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) ) {
+			require_once __DIR__ . '/class-owlm-plusgiro-block.php';
+			$registry->register( new OWLM_Plusgiro_Block() );
+		}
+	}
+
+	public static function settings() {
+		$s = get_option( 'woocommerce_' . self::GATEWAY . '_settings', array() );
+		return is_array( $s ) ? $s : array();
+	}
+
+	public static function enabled() {
+		$s = self::settings();
+		return 'yes' === ( $s['enabled'] ?? 'no' ) && '' !== trim( (string) ( $s['account'] ?? '' ) );
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Fakturanummer och filen från banken                                 */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Fakturanumret som föreningen skriver som meddelande, t.ex. ANM-839.
+	 * Prefixet skiljer sajtens fakturor från kassörens egna nummerserie.
+	 */
+	public static function reference( $order_number ) {
+		return self::PREFIX . '-' . preg_replace( '/\D/', '', (string) $order_number );
+	}
+
+	/**
+	 * Letar upp sajtens fakturanummer i ett meddelande, även med text runt om
+	 * ("Faktura anm 839", "ANM839", "ANM - 839").
+	 *
+	 * @return string ordernumret, eller tom sträng
+	 */
+	public static function find_reference( $text ) {
+		return preg_match( '/(?<![A-Za-zÅÄÖåäö])' . self::PREFIX . '\s*[-–:.]?\s*(\d{1,10})(?!\d)/iu', (string) $text, $m ) ? ltrim( $m[1], '0' ) : '';
+	}
+
+	/** Alla fristående tal i ett meddelande, för förslag när prefixet saknas. */
+	public static function numbers_in( $text ) {
+		preg_match_all( '/(?<!\d)(\d{1,10})(?!\d)/', (string) $text, $m );
+		return array_values( array_unique( array_map( static fn( $n ) => ltrim( $n, '0' ), $m[1] ) ) );
+	}
+
+	/** "1 600,00", "1600.5", "-45,00" blir ett tal. */
+	public static function parse_amount( $s ) {
+		$s = str_replace( array( ' ', "\xC2\xA0", "\xE2\x80\xAF", 'kr', 'SEK' ), '', trim( (string) $s ) );
+		if ( false !== strpos( $s, ',' ) ) {
+			$s = str_replace( array( '.', ',' ), array( '', '.' ), $s );
+		}
+		return is_numeric( $s ) ? round( (float) $s, 2 ) : null;
+	}
+
+	/** 2025/12/29, 2025-12-29 eller 29.12.2025 blir 2025-12-29. */
+	public static function parse_date( $s ) {
+		$s = trim( (string) $s );
+		if ( preg_match( '#^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})#', $s, $m ) ) {
+			return sprintf( '%04d-%02d-%02d', $m[1], $m[2], $m[3] );
+		}
+		if ( preg_match( '#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})#', $s, $m ) ) {
+			return sprintf( '%04d-%02d-%02d', $m[3], $m[2], $m[1] );
+		}
+		return '';
+	}
+
+	/**
+	 * Läser kontohändelserna som Nordea Business exporterar (CSV med semikolon).
+	 * Kolumnerna hittas på namn, så ordningen spelar ingen roll.
+	 *
+	 * @return array[] array( key, date, amount, payer, message )
+	 * @throws Exception om filen inte ser ut som en kontolista.
+	 */
+	public static function parse_csv( $raw ) {
+		$raw = (string) $raw;
+		if ( 0 === strpos( $raw, "\xEF\xBB\xBF" ) ) {
+			$raw = substr( $raw, 3 );
+		}
+		if ( ! preg_match( '//u', $raw ) ) {
+			$raw = mb_convert_encoding( $raw, 'UTF-8', 'Windows-1252' );
+		}
+		$lines = preg_split( '/\r\n|\r|\n/', $raw );
+		$head  = array_shift( $lines );
+		$sep   = substr_count( (string) $head, ';' ) >= substr_count( (string) $head, ',' ) ? ';' : ',';
+		$cols  = array();
+		foreach ( str_getcsv( (string) $head, $sep, '"', '' ) as $i => $name ) {
+			$cols[ mb_strtolower( trim( $name ) ) ] = $i;
+		}
+		foreach ( array( 'datum', 'belopp' ) as $need ) {
+			if ( ! isset( $cols[ $need ] ) ) {
+				throw new Exception( 'Filen saknar kolumnen "' . ucfirst( $need ) . '". Ladda ner kontohändelserna som CSV från Nordea Business.' );
+			}
+		}
+		$get  = static function ( array $row, $name ) use ( $cols ) {
+			return isset( $cols[ $name ], $row[ $cols[ $name ] ] ) ? trim( (string) $row[ $cols[ $name ] ] ) : '';
+		};
+		$rows = array();
+		$seen = array();
+		foreach ( $lines as $line ) {
+			if ( '' === trim( $line ) ) {
+				continue;
+			}
+			$r      = str_getcsv( $line, $sep, '"', '' );
+			$date   = self::parse_date( $get( $r, 'datum' ) );
+			$amount = self::parse_amount( $get( $r, 'belopp' ) );
+			if ( '' === $date || null === $amount ) {
+				continue;
+			}
+			$payer   = $get( $r, 'ytterligare detaljer' );
+			$payer   = '' !== $payer ? $payer : $get( $r, 'namn' );
+			$message = $get( $r, 'meddelande' );
+			// Samma händelse ska få samma nyckel i nästa fil, så att inget räknas två gånger.
+			// Två helt lika händelser samma dag skiljs åt med ett löpnummer.
+			$base          = $date . '|' . number_format( $amount, 2, '.', '' ) . '|' . mb_strtolower( $payer ) . '|' . mb_strtolower( $message );
+			$seen[ $base ] = ( $seen[ $base ] ?? 0 ) + 1;
+			$rows[]        = array(
+				'key'     => substr( sha1( $base . '|' . $seen[ $base ] ), 0, 20 ),
+				'date'    => $date,
+				'amount'  => $amount,
+				'payer'   => $payer,
+				'message' => $message,
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * Avgör vad som ska hända med varje rad. Ren funktion, så att den går att testa.
+	 *
+	 * @param array[] $rows   från parse_csv
+	 * @param array   $orders ordernummer => array( id, total, paid )  (plusgirofakturor)
+	 * @param array   $done   radnyckel => order-id (0 = markerad som hanterad utan order)
+	 * @return array[] raderna med state, order, select och note
+	 *   state: match | amount | guess | paid | unknown | none | done | out
+	 */
+	public static function classify( array $rows, array $orders, array $done ) {
+		$out = array();
+		foreach ( $rows as $r ) {
+			$r['order']  = '';
+			$r['select'] = false;
+			$r['note']   = '';
+			if ( isset( $done[ $r['key'] ] ) ) {
+				$r['state'] = 'done';
+				$r['order'] = $done[ $r['key'] ] ? (string) $done[ $r['key'] ] : '';
+				$r['note']  = 'Redan hanterad';
+			} elseif ( $r['amount'] <= 0 ) {
+				$r['state'] = 'out';
+				$r['note']  = 'Utbetalning';
+			} else {
+				$ref = self::find_reference( $r['message'] );
+				if ( '' !== $ref ) {
+					$r['order'] = $ref;
+					if ( ! isset( $orders[ $ref ] ) ) {
+						$r['state'] = 'unknown';
+						$r['note']  = 'Fakturan ' . self::reference( $ref ) . ' finns inte';
+					} elseif ( $orders[ $ref ]['paid'] ) {
+						$r['state'] = 'paid';
+						$r['note']  = 'Fakturan är redan betald';
+					} elseif ( abs( $orders[ $ref ]['total'] - $r['amount'] ) < 0.005 ) {
+						$r['state']  = 'match';
+						$r['select'] = true;
+						$r['note']   = 'Stämmer';
+					} else {
+						$r['state'] = 'amount';
+						$r['note']  = sprintf( 'Fakturan är på %s kr', self::kr( $orders[ $ref ]['total'] ) );
+					}
+				} else {
+					$r['state'] = 'none';
+					$r['note']  = 'Inget fakturanummer';
+					foreach ( self::numbers_in( $r['message'] ) as $n ) {
+						if ( isset( $orders[ $n ] ) && ! $orders[ $n ]['paid'] && abs( $orders[ $n ]['total'] - $r['amount'] ) < 0.005 ) {
+							$r['state'] = 'guess';
+							$r['order'] = $n;
+							$r['note']  = 'Rätt belopp, men ' . self::PREFIX . ' saknas. Kontrollera betalaren.';
+							break;
+						}
+					}
+				}
+			}
+			$out[] = $r;
+		}
+		return $out;
+	}
+
+	public static function kr( $n ) {
+		return number_format( (float) $n, ( floor( $n ) == $n ? 0 : 2 ), ',', ' ' ); // phpcs:ignore Universal.Operators.StrictComparisons
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Ordrar                                                              */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Plusgirofakturor per ordernummer, för matchningen.
+	 *
+	 * @return array ordernummer => array( id, total, paid )
+	 */
+	public static function invoice_orders() {
+		$out = array();
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return $out;
+		}
+		foreach ( wc_get_orders( array( 'limit' => 2000, 'payment_method' => self::GATEWAY, 'status' => array_keys( wc_get_order_statuses() ) ) ) as $o ) {
+			if ( ! $o instanceof WC_Order || ! $o->get_meta( '_owlm_pg_ref' ) ) {
+				continue;
+			}
+			$n         = preg_replace( '/\D/', '', (string) $o->get_order_number() );
+			$out[ $n ] = array(
+				'id'    => $o->get_id(),
+				'total' => (float) $o->get_total(),
+				'paid'  => $o->is_paid() || in_array( $o->get_status(), array( 'cancelled', 'refunded', 'failed' ), true ),
+			);
+		}
+		return $out;
+	}
+
+	/** Sätter fakturanummer och förfallodag på en ny order. */
+	public static function prepare( $order ) {
+		$order->update_meta_data( '_owlm_pg_ref', self::reference( $order->get_order_number() ) );
+		$order->update_meta_data( '_owlm_invoice_due', OWLM_Invoice::order_due( $order ) );
+		$order->save();
+	}
+
+	public static function invoice_url( $order ) {
+		return add_query_arg(
+			array(
+				'owlm_faktura' => $order->get_id(),
+				'key'          => $order->get_order_key(),
+			),
+			home_url( '/' )
+		);
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Fakturan                                                            */
+	/* ------------------------------------------------------------------ */
+
+	/** Utskriftsvänlig faktura på ?owlm_faktura=ID&key=orderkey. */
+	public static function maybe_print() {
+		if ( empty( $_GET['owlm_faktura'] ) || ! function_exists( 'wc_get_order' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+		$order = wc_get_order( absint( $_GET['owlm_faktura'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$key   = sanitize_text_field( wp_unslash( $_GET['key'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$ok    = $order && self::GATEWAY === $order->get_payment_method()
+			&& ( hash_equals( $order->get_order_key(), $key ) || current_user_can( OWLM_Export::capability() ) );
+		if ( ! $ok ) {
+			wp_die( 'Fakturan hittades inte.', 'Faktura', array( 'response' => 404 ) );
+		}
+		nocache_headers();
+		header( 'Content-Type: text/html; charset=utf-8' );
+		echo self::invoice_html( $order ); // phpcs:ignore WordPress.Security.EscapeOutput
+		exit;
+	}
+
+	public static function invoice_html( $order ) {
+		$s       = self::settings();
+		$payee   = trim( (string) ( $s['payee'] ?? '' ) ) ?: get_bloginfo( 'name' );
+		$account = trim( (string) ( $s['account'] ?? '' ) );
+		$ref     = (string) $order->get_meta( '_owlm_pg_ref' );
+		$due     = (string) $order->get_meta( '_owlm_invoice_due' );
+		$created = $order->get_date_created() ? $order->get_date_created()->date_i18n( 'Y-m-d' ) : '';
+		$logo    = '';
+		$logo_id = (int) get_theme_mod( 'custom_logo' );
+		if ( $logo_id ) {
+			$logo = (string) wp_get_attachment_image_url( $logo_id, 'medium' );
+		}
+		if ( ! $logo ) {
+			$logo = (string) get_site_icon_url( 192 );
+		}
+		$rows = '';
+		foreach ( $order->get_items() as $line ) {
+			$rows .= sprintf(
+				'<tr><td>%s</td><td class="n">%d</td><td class="n">%s kr</td></tr>',
+				esc_html( $line->get_name() ),
+				(int) $line->get_quantity(),
+				esc_html( self::kr( (float) $line->get_total() ) )
+			);
+		}
+		foreach ( $order->get_fees() as $fee ) {
+			$rows .= sprintf( '<tr><td>%s</td><td></td><td class="n">%s kr</td></tr>', esc_html( $fee->get_name() ), esc_html( self::kr( (float) $fee->get_total() ) ) );
+		}
+		$paid  = $order->is_paid();
+		$club  = OWLM_Invoice::customer_name( $order );
+		$who   = trim( $order->get_billing_first_name() . ' ' . $order->get_billing_last_name() );
+		$email = (string) $order->get_billing_email();
+		$admin = (string) get_option( 'admin_email' );
+
+		ob_start();
+		?>
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Faktura <?php echo esc_html( $ref ); ?> – <?php echo esc_html( $payee ); ?></title>
+<style>
+body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:#1d2327;background:#f3f4f6;margin:0;padding:24px}
+.sheet{max-width:760px;margin:0 auto;background:#fff;padding:40px;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:32px}
+.top img{max-height:84px;max-width:200px}
+h1{font-size:28px;margin:0 0 4px}
+.meta{display:grid;grid-template-columns:auto auto;gap:2px 16px;font-size:14px}
+.meta b{font-weight:600}
+.parties{display:flex;gap:48px;margin-bottom:28px;font-size:14px}
+.parties h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#646970;margin:0 0 4px}
+table{width:100%;border-collapse:collapse;margin-bottom:24px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #e5e7eb}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#646970}
+.n{text-align:right;white-space:nowrap}
+tfoot td{font-weight:700;font-size:17px;border-bottom:none}
+.pay{background:#f0f6fc;border-radius:8px;padding:20px 24px;display:grid;grid-template-columns:auto 1fr;gap:6px 24px;font-size:15px}
+.pay .big{font-size:20px;font-weight:700}
+.paid{background:#edfaef;color:#00631c;padding:12px 16px;border-radius:8px;margin-bottom:24px;font-weight:600}
+.foot{margin-top:28px;font-size:13px;color:#646970}
+.print{display:block;margin:16px auto 0;max-width:760px;text-align:right}
+.print button{font:inherit;padding:8px 16px;border-radius:6px;border:1px solid #2271b1;background:#2271b1;color:#fff;cursor:pointer}
+@media (max-width:600px){.sheet{padding:20px}.top,.parties{flex-direction:column;gap:16px}}
+@media print{body{background:#fff;padding:0}.sheet{box-shadow:none;padding:0}.print{display:none}}
+</style></head><body>
+<div class="sheet">
+	<div class="top">
+		<div><?php if ( $logo ) : ?><img src="<?php echo esc_url( $logo ); ?>" alt="<?php echo esc_attr( $payee ); ?>"><?php else : ?><strong><?php echo esc_html( $payee ); ?></strong><?php endif; ?></div>
+		<div>
+			<h1>Faktura</h1>
+			<div class="meta">
+				<span>Fakturanummer</span><b><?php echo esc_html( $ref ); ?></b>
+				<span>Fakturadatum</span><b><?php echo esc_html( $created ); ?></b>
+				<span>Förfallodag</span><b><?php echo esc_html( $due ); ?></b>
+				<span>Order</span><b><?php echo esc_html( $order->get_order_number() ); ?></b>
+			</div>
+		</div>
+	</div>
+	<?php if ( $paid ) : ?><div class="paid">Betald. Tack!</div><?php endif; ?>
+	<div class="parties">
+		<div><h2>Från</h2><?php echo esc_html( $payee ); ?><br><?php echo esc_html( $admin ); ?></div>
+		<div><h2>Till</h2><?php echo esc_html( $club ); ?><?php echo $who && $who !== $club ? '<br>' . esc_html( $who ) : ''; ?><br><?php echo esc_html( $email ); ?></div>
+	</div>
+	<table>
+		<thead><tr><th>Beskrivning</th><th class="n">Antal</th><th class="n">Belopp</th></tr></thead>
+		<tbody><?php echo $rows; // phpcs:ignore WordPress.Security.EscapeOutput ?></tbody>
+		<tfoot><tr><td colspan="2">Att betala</td><td class="n"><?php echo esc_html( self::kr( (float) $order->get_total() ) ); ?> kr</td></tr></tfoot>
+	</table>
+	<div class="pay">
+		<span>Plusgiro</span><span class="big"><?php echo esc_html( $account ); ?></span>
+		<span>Meddelande</span><span class="big"><?php echo esc_html( $ref ); ?></span>
+		<span>Belopp</span><span><?php echo esc_html( self::kr( (float) $order->get_total() ) ); ?> kr</span>
+		<span>Senast</span><span><?php echo esc_html( $due ); ?></span>
+	</div>
+	<p class="foot">Skriv <strong><?php echo esc_html( $ref ); ?></strong> som meddelande när ni betalar, så registreras betalningen på rätt anmälan.</p>
+</div>
+<div class="print"><button type="button" onclick="window.print()">Skriv ut eller spara som PDF</button></div>
+</body></html>
+		<?php
+		return (string) ob_get_clean();
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Tack-sidan och mejlet                                               */
+	/* ------------------------------------------------------------------ */
+
+	private static function pay_text( $order, $html ) {
+		$s       = self::settings();
+		$account = trim( (string) ( $s['account'] ?? '' ) );
+		$ref     = (string) $order->get_meta( '_owlm_pg_ref' );
+		$due     = (string) $order->get_meta( '_owlm_invoice_due' );
+		$sum     = self::kr( (float) $order->get_total() );
+		if ( ! $html ) {
+			return "Betala {$sum} kr till plusgiro {$account} senast {$due}. Skriv {$ref} som meddelande.\nFakturan: " . self::invoice_url( $order ) . "\n\n";
+		}
+		return sprintf(
+			'<p>Betala <strong>%s kr</strong> till plusgiro <strong>%s</strong> senast %s. Skriv <strong>%s</strong> som meddelande, så registreras betalningen på rätt anmälan.</p><p><a href="%s">Visa fakturan</a></p>',
+			esc_html( $sum ),
+			esc_html( $account ),
+			esc_html( $due ),
+			esc_html( $ref ),
+			esc_url( self::invoice_url( $order ) )
+		);
+	}
+
+	public static function thankyou( $order_id ) {
+		$order = wc_get_order( $order_id );
+		if ( ! $order || $order->is_paid() ) {
+			return;
+		}
+		$s       = self::settings();
+		$account = trim( (string) ( $s['account'] ?? '' ) );
+		echo '<section class="owlm-invoice-thanks">';
+		printf(
+			'<p><strong>Fakturan är skickad till %s.</strong> Anmälan räknas som betald när pengarna har kommit in på plusgirot.</p>',
+			esc_html( $order->get_billing_email() )
+		);
+		printf(
+			'<p>Plusgiro <strong>%s</strong>, meddelande <strong>%s</strong>, %s kr, senast %s.</p>',
+			esc_html( $account ),
+			esc_html( (string) $order->get_meta( '_owlm_pg_ref' ) ),
+			esc_html( self::kr( (float) $order->get_total() ) ),
+			esc_html( (string) $order->get_meta( '_owlm_invoice_due' ) )
+		);
+		printf( '<p><a class="button" href="%s" target="_blank" rel="noopener">Visa fakturan</a></p>', esc_url( self::invoice_url( $order ) ) );
+		echo '</section>';
+	}
+
+	public static function email_note( $order, $sent_to_admin, $plain_text ) {
+		if ( ! $order instanceof WC_Order || self::GATEWAY !== $order->get_payment_method() || $order->is_paid() || ! $order->get_meta( '_owlm_pg_ref' ) ) {
+			return;
+		}
+		echo self::pay_text( $order, ! $plain_text ); // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Adminsidan: ladda upp filen och godkänn                             */
+	/* ------------------------------------------------------------------ */
+
+	public static function menu() {
+		add_submenu_page( 'edit.php?post_type=' . OWLM_Competitions::POST_TYPE, 'Plusgiro', 'Plusgiro', OWLM_Export::capability(), self::SLUG, array( __CLASS__, 'page' ) );
+	}
+
+	private static function rows_key() {
+		return 'owlm_pg_rows_' . get_current_user_id();
+	}
+
+	private static function done() {
+		$d = get_option( self::DONE, array() );
+		return is_array( $d ) ? $d : array();
+	}
+
+	private static function back( $type, $message ) {
+		set_transient( 'owlm_admin_notice_' . get_current_user_id(), array( $type, $message ), 60 );
+		wp_safe_redirect( admin_url( 'edit.php?post_type=' . OWLM_Competitions::POST_TYPE . '&page=' . self::SLUG ) );
+		exit;
+	}
+
+	public static function handle_upload() {
+		if ( ! current_user_can( OWLM_Export::capability() ) ) {
+			wp_die( 'Du har inte behörighet.', 403 );
+		}
+		check_admin_referer( 'owlm_pg_upload' );
+		$file = $_FILES['owlm_pg_file'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		if ( ! $file || ! empty( $file['error'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
+			self::back( 'error', 'Välj filen med kontohändelser från Nordea.' );
+		}
+		if ( $file['size'] > 5 * MB_IN_BYTES ) {
+			self::back( 'error', 'Filen är för stor.' );
+		}
+		try {
+			$rows = self::parse_csv( (string) file_get_contents( $file['tmp_name'] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		} catch ( Exception $e ) {
+			self::back( 'error', $e->getMessage() );
+		}
+		if ( ! $rows ) {
+			self::back( 'error', 'Hittade inga kontohändelser i filen.' );
+		}
+		set_transient( self::rows_key(), $rows, DAY_IN_SECONDS );
+		$dates = array_column( $rows, 'date' );
+		self::back( 'success', sprintf( 'Filen är inläst: %d händelser från %s till %s.', count( $rows ), min( $dates ), max( $dates ) ) );
+	}
+
+	public static function handle_approve() {
+		if ( ! current_user_can( OWLM_Export::capability() ) ) {
+			wp_die( 'Du har inte behörighet.', 403 );
+		}
+		check_admin_referer( 'owlm_pg_approve' );
+		$rows   = get_transient( self::rows_key() );
+		$keys   = array_map( 'sanitize_key', (array) wp_unslash( $_POST['rows'] ?? array() ) );
+		$ignore = ! empty( $_POST['ignore'] );
+		if ( ! is_array( $rows ) || ! $keys ) {
+			self::back( 'error', 'Kryssa i minst en rad.' );
+		}
+		$done   = self::done();
+		$orders = self::invoice_orders();
+		$count  = 0;
+		foreach ( self::classify( $rows, $orders, $done ) as $r ) {
+			if ( ! in_array( $r['key'], $keys, true ) || 'done' === $r['state'] || 'out' === $r['state'] ) {
+				continue;
+			}
+			if ( $ignore ) {
+				$done[ $r['key'] ] = 0;
+				++$count;
+				continue;
+			}
+			if ( ! in_array( $r['state'], array( 'match', 'amount', 'guess' ), true ) || empty( $orders[ $r['order'] ] ) ) {
+				continue;
+			}
+			$order = wc_get_order( $orders[ $r['order'] ]['id'] );
+			if ( ! $order || $order->is_paid() ) {
+				continue;
+			}
+			$note = sprintf( 'Betald till plusgiro %s, %s kr från %s, meddelande "%s". Godkänd av %s.', $r['date'], self::kr( $r['amount'] ), $r['payer'], $r['message'], wp_get_current_user()->display_name );
+			if ( 'amount' === $r['state'] ) {
+				$note .= sprintf( ' OBS: fakturan är på %s kr.', self::kr( (float) $order->get_total() ) );
+			}
+			$order->update_meta_data( '_owlm_pg_paid_amount', $r['amount'] );
+			$order->set_date_paid( strtotime( $r['date'] . ' 12:00:00 ' . wp_timezone_string() ) );
+			$order->add_order_note( $note );
+			$order->payment_complete( 'PG ' . $r['date'] . ' ' . substr( $r['key'], 0, 6 ) );
+			$done[ $r['key'] ]                = $order->get_id();
+			$orders[ $r['order'] ]['paid']    = true;
+			++$count;
+		}
+		update_option( self::DONE, $done, false );
+		if ( $ignore ) {
+			self::back( 'success', 1 === $count ? 'En rad markerad som hanterad.' : sprintf( '%d rader markerade som hanterade.', $count ) );
+		}
+		self::back( 'success', 1 === $count ? 'En faktura markerad som betald.' : sprintf( '%d fakturor markerade som betalda.', $count ) );
+	}
+
+	public static function page() {
+		if ( ! current_user_can( OWLM_Export::capability() ) ) {
+			return;
+		}
+		$rows   = get_transient( self::rows_key() );
+		$orders = self::invoice_orders();
+		$labels = array(
+			'match'   => array( 'Stämmer', '#00a32a' ),
+			'amount'  => array( 'Fel belopp', '#dba617' ),
+			'guess'   => array( 'Förslag', '#dba617' ),
+			'paid'    => array( 'Redan betald', '#646970' ),
+			'unknown' => array( 'Okänt nummer', '#d63638' ),
+			'none'    => array( 'Ingen faktura', '#646970' ),
+			'done'    => array( 'Hanterad', '#646970' ),
+			'out'     => array( 'Utbetalning', '#646970' ),
+		);
+		echo '<div class="wrap"><h1>Plusgiro</h1>';
+		if ( ! self::enabled() ) {
+			printf( '<div class="notice notice-warning"><p>Betalsättet är inte påslaget. Fyll i plusgironumret och aktivera det under <a href="%s">WooCommerce › Betalningar › Faktura (plusgiro)</a>.</p></div>', esc_url( admin_url( 'admin.php?page=wc-settings&tab=checkout&section=' . self::GATEWAY ) ) );
+		}
+		echo '<p>Ladda ner kontohändelserna från Nordea Business som CSV-fil och ladda upp den här. Sajten letar efter fakturanumret (' . esc_html( self::reference( 123 ) ) . ') och beloppet. Inget markeras som betalt förrän du godkänner. Samma fil eller överlappande perioder kan laddas upp igen, det som redan är hanterat räknas inte två gånger.</p>';
+		printf( '<form method="post" enctype="multipart/form-data" action="%s">', esc_url( admin_url( 'admin-post.php' ) ) );
+		wp_nonce_field( 'owlm_pg_upload' );
+		echo '<input type="hidden" name="action" value="owlm_pg_upload"><input type="file" name="owlm_pg_file" accept=".csv,text/csv" required> ';
+		submit_button( 'Läs in filen', 'primary', 'submit', false );
+		echo '</form>';
+
+		if ( is_array( $rows ) && $rows ) {
+			$list = self::classify( $rows, $orders, self::done() );
+			$in   = array_filter( $list, static fn( $r ) => 'out' !== $r['state'] );
+			usort( $in, static fn( $a, $b ) => array_search( $a['state'], array_keys( $labels ), true ) <=> array_search( $b['state'], array_keys( $labels ), true ) ?: strcmp( $b['date'], $a['date'] ) );
+			echo '<h2>Inbetalningar i filen</h2>';
+			printf( '<form method="post" action="%s">', esc_url( admin_url( 'admin-post.php' ) ) );
+			wp_nonce_field( 'owlm_pg_approve' );
+			echo '<input type="hidden" name="action" value="owlm_pg_approve">';
+			echo '<table class="widefat striped"><thead><tr><td class="check-column"></td><th>Datum</th><th>Belopp</th><th>Betalare</th><th>Meddelande</th><th>Faktura</th><th>Läge</th></tr></thead><tbody>';
+			foreach ( $in as $r ) {
+				$can  = ! in_array( $r['state'], array( 'done', 'out' ), true );
+				$link = '';
+				if ( '' !== $r['order'] && isset( $orders[ $r['order'] ] ) && function_exists( 'wc_get_order' ) ) {
+					$o    = wc_get_order( $orders[ $r['order'] ]['id'] );
+					$link = $o ? sprintf( '<a href="%s">%s</a><br><small>%s</small>', esc_url( $o->get_edit_order_url() ), esc_html( self::reference( $r['order'] ) ), esc_html( OWLM_Invoice::customer_name( $o ) ) ) : '';
+				}
+				printf(
+					'<tr><th class="check-column">%s</th><td>%s</td><td style="text-align:right;white-space:nowrap">%s kr</td><td>%s</td><td>%s</td><td>%s</td><td><span style="color:%s;font-weight:600">%s</span><br><small>%s</small></td></tr>',
+					$can ? '<input type="checkbox" name="rows[]" value="' . esc_attr( $r['key'] ) . '"' . checked( $r['select'], true, false ) . '>' : '',
+					esc_html( $r['date'] ),
+					esc_html( self::kr( $r['amount'] ) ),
+					esc_html( $r['payer'] ),
+					esc_html( $r['message'] ),
+					$link ? $link : esc_html( '' !== $r['order'] ? self::reference( $r['order'] ) : '' ), // phpcs:ignore WordPress.Security.EscapeOutput
+					esc_attr( $labels[ $r['state'] ][1] ),
+					esc_html( $labels[ $r['state'] ][0] ),
+					esc_html( $r['note'] )
+				);
+			}
+			echo '</tbody></table><p>';
+			submit_button( 'Markera ikryssade som betalda', 'primary', 'submit', false );
+			echo ' ';
+			submit_button( 'Markera ikryssade som hanterade, utan att betala något', 'secondary', 'ignore', false );
+			echo '</p><p class="description">"Stämmer" är förkryssade. Kryssa i "Fel belopp" och "Förslag" bara om du vet att betalningen gäller den fakturan. "Hanterade" göms nästa gång samma rad dyker upp, till exempel bidrag eller betalningar som inte gäller anmälningar.</p></form>';
+		}
+
+		$open = array();
+		foreach ( $orders as $n => $o ) {
+			if ( ! $o['paid'] && function_exists( 'wc_get_order' ) ) {
+				$open[ $n ] = wc_get_order( $o['id'] );
+			}
+		}
+		echo '<h2>Obetalda plusgirofakturor</h2>';
+		if ( ! $open ) {
+			echo '<p>Inga.</p></div>';
+			return;
+		}
+		$today = wp_date( 'Y-m-d' );
+		echo '<table class="widefat striped"><thead><tr><th>Faktura</th><th>Förening</th><th>Belopp</th><th>Förfaller</th><th></th></tr></thead><tbody>';
+		foreach ( $open as $n => $o ) {
+			if ( ! $o ) {
+				continue;
+			}
+			$due = (string) $o->get_meta( '_owlm_invoice_due' );
+			printf(
+				'<tr><td><a href="%s">%s</a></td><td>%s</td><td>%s kr</td><td%s>%s</td><td><a href="%s" target="_blank">Visa fakturan</a></td></tr>',
+				esc_url( $o->get_edit_order_url() ),
+				esc_html( self::reference( $n ) ),
+				esc_html( OWLM_Invoice::customer_name( $o ) ),
+				esc_html( self::kr( (float) $o->get_total() ) ),
+				$due && $due < $today ? ' style="color:#d63638;font-weight:600"' : '',
+				esc_html( $due . ( $due && $due < $today ? ' (förfallen)' : '' ) ),
+				esc_url( self::invoice_url( $o ) )
+			);
+		}
+		echo '</tbody></table></div>';
+	}
+}

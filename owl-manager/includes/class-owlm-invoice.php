@@ -396,8 +396,10 @@ class OWLM_Invoice {
 		}
 		$out   = array();
 		$today = wp_date( 'Y-m-d' );
-		foreach ( wc_get_orders( array( 'limit' => 500, 'status' => array( 'on-hold', 'pending' ), 'payment_method' => self::GATEWAY ) ) as $order ) {
-			if ( ! $order->get_meta( '_owlm_stripe_invoice' ) ) {
+		$methods = array( self::GATEWAY, 'owlm_plusgiro' );
+		foreach ( wc_get_orders( array( 'limit' => 500, 'status' => array( 'on-hold', 'pending' ), 'payment_method' => $methods ) ) as $order ) {
+			$pg = (string) $order->get_meta( '_owlm_pg_ref' );
+			if ( ! $order->get_meta( '_owlm_stripe_invoice' ) && '' === $pg ) {
 				continue;
 			}
 			foreach ( $order->get_items() as $line ) {
@@ -407,10 +409,10 @@ class OWLM_Invoice {
 				$due = (string) $order->get_meta( '_owlm_invoice_due' );
 				$out[ (int) $line->get_meta( '_owlm_entry_id' ) ][] = array(
 					'order'   => $order->get_id(),
-					'number'  => (string) ( $order->get_meta( '_owlm_invoice_number' ) ?: $order->get_order_number() ),
+					'number'  => (string) ( $order->get_meta( '_owlm_invoice_number' ) ?: ( $pg ?: $order->get_order_number() ) ),
 					'due'     => $due,
 					'amount'  => (float) $order->get_total(),
-					'url'     => (string) $order->get_meta( '_owlm_invoice_url' ),
+					'url'     => '' !== $pg && class_exists( 'OWLM_Plusgiro' ) ? OWLM_Plusgiro::invoice_url( $order ) : (string) $order->get_meta( '_owlm_invoice_url' ),
 					'overdue' => '' !== $due && $due < $today,
 					'qty'     => (int) $line->get_quantity(),
 				);
@@ -442,7 +444,15 @@ class OWLM_Invoice {
 		$order = wc_get_order( $order_id );
 		$back  = wp_get_referer() ? wp_get_referer() : admin_url();
 		$msg   = array( 'error', 'Fakturan hittades inte.' );
-		if ( $order && $order->get_meta( '_owlm_stripe_invoice' ) ) {
+		if ( $order && $order->get_meta( '_owlm_pg_ref' ) && function_exists( 'WC' ) ) {
+			// Plusgirofakturan: skicka orderbekräftelsen med betalningsuppgifterna igen.
+			$emails = WC()->mailer()->get_emails();
+			if ( isset( $emails['WC_Email_Customer_On_Hold_Order'] ) ) {
+				$emails['WC_Email_Customer_On_Hold_Order']->trigger( $order->get_id(), $order );
+				$order->add_order_note( 'Påminnelse om plusgirofakturan skickad.' );
+				$msg = array( 'success', 'Fakturan är skickad igen till ' . $order->get_billing_email() . '.' );
+			}
+		} elseif ( $order && $order->get_meta( '_owlm_stripe_invoice' ) ) {
 			try {
 				self::stripe( 'POST', 'invoices/' . $order->get_meta( '_owlm_stripe_invoice' ) . '/send' );
 				$order->add_order_note( 'Påminnelse om fakturan skickad från Stripe.' );

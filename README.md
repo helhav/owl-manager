@@ -143,6 +143,20 @@ Under Owl → Testläge slår du på testläget. Då skickas inga mejl alls frå
 php tests/run.php
 ```
 
+## Faktura till plusgiro
+
+Betalsättet **Faktura (plusgiro)** (`owlm_plusgiro`) ger föreningen en faktura att betala till förbundets plusgiro. Fakturanumret är `ANM-` plus ordernumret, så att det skiljs från kassörens egna nummerserie. Fakturan visas direkt efter köpet, kommer med i orderbekräftelsen och kan skrivas ut eller sparas som PDF.
+
+Pricka av betalningarna under **Tävlingsanmälan › Plusgiro**:
+
+1. Ladda ner kontohändelserna som CSV i Nordea Business.
+2. Ladda upp filen. Sajten letar upp `ANM-nummer` i meddelandet och jämför beloppet.
+3. Rader som stämmer är förkryssade. Fel belopp, nummer utan `ANM` och okända nummer visas för granskning. Inget markeras som betalt förrän du godkänner.
+
+Samma fil eller överlappande perioder kan laddas upp igen. Rader som redan är hanterade känns igen och räknas inte två gånger. Utbetalningar hoppas över. Plusgirobetalningar kommer med i verifikatet med betalningsdagen från banken.
+
+Plusgironumret fylls i under WooCommerce › Betalningar › Faktura (plusgiro).
+
 ## Swish via Stripe
 
 Betalsättet Swish (Stripe) skickar föreningen till Stripes betalsida, där Swish-appen öppnas i mobilen och en QR-kod visas på datorn. När betalningen är klar markeras ordern betald, både när föreningen kommer tillbaka till sajten och via webhooken. Återbetalning görs från ordern i WooCommerce.

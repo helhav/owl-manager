@@ -52,6 +52,7 @@ require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-account.php'
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-ledger.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-invoice.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-swish.php';
+require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-plusgiro.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-import.php';
 require_once dirname( __DIR__ ) . '/owl-manager/includes/class-owlm-entries-admin.php';
 

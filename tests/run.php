@@ -467,6 +467,49 @@ check( 'Order-12Ax' === OWLM_Swish::reference( '12 A/x' ), 'otillåtna tecken ta
 check( 35 === strlen( OWLM_Swish::reference( str_repeat( '9', 50 ) ) ), 'lång referens kortas till 35 tecken' );
 check( 'Anmälan till Serie 1, order 900' === OWLM_Swish::line_name( array( 'Serie 1', 'Serie 1' ), 900 ), 'en rad per order på betalsidan, utan dubbletter' );
 
+echo "\nPlusgiro och filen från Nordea\n";
+check( 'ANM-839' === OWLM_Plusgiro::reference( '839' ), 'fakturanumret har prefix så att det skiljs från kassörens nummer' );
+check( '839' === OWLM_Plusgiro::find_reference( 'Faktura anm 839 Testklubben' ), 'numret hittas med text runt om och små bokstäver' );
+check( '839' === OWLM_Plusgiro::find_reference( 'ANM839' ) && '839' === OWLM_Plusgiro::find_reference( 'ANM - 839' ), 'utan eller med extra mellanslag' );
+check( '' === OWLM_Plusgiro::find_reference( 'Fakturanummer 24016' ), 'kassörens egna fakturor känns inte igen som anmälningar' );
+check( '' === OWLM_Plusgiro::find_reference( 'BANM 12' ), 'ANM inne i ett ord räknas inte' );
+check( 1600.0 === OWLM_Plusgiro::parse_amount( '1 600,00' ) && -45.5 === OWLM_Plusgiro::parse_amount( '-45,50' ), 'belopp med decimalkomma och mellanslag' );
+check( '2026-01-05' === OWLM_Plusgiro::parse_date( '2026/01/05' ), 'datum med snedstreck' );
+$csv = "\xEF\xBB\xBF" . "Datum;Belopp;Avsändare;Mottagare;Namn;Ytterligare detaljer;Meddelande;Egna anteckningar;Saldo;Valuta;\n"
+	. "2026/01/12;750,00;;;Testklubben AK;TESTKLUBBEN AK;ANM-901;;10000,00;SEK;\n"
+	. "2026/01/12;500,00;;;Exempel TK;EXEMPEL TK;Anm 902 serien;;;SEK;\n"
+	. "2026/01/11;250,00;;;Prov IF;PROV IF;903;;9000,00;SEK;\n"
+	. "2026/01/10;2400,00;;;Annan klubb;ANNAN KLUBB;Fakturanummer 24099;;8000,00;SEK;\n"
+	. "2026/01/09;-45,00;;;;AVGIFTER;;;7000,00;SEK;\n"
+	. "2026/01/08;750,00;;;Testklubben AK;TESTKLUBBEN AK;ANM-904;;6000,00;SEK;\n"
+	. "2026/01/08;100,00;;;Ny klubb;NY KLUBB;ANM-999;;5000,00;SEK;\n";
+$rows = OWLM_Plusgiro::parse_csv( $csv );
+check( 7 === count( $rows ) && 'TESTKLUBBEN AK' === $rows[0]['payer'] && 750.0 === $rows[0]['amount'], 'Nordea-filen läses, även rader utan saldo' );
+check( $rows === OWLM_Plusgiro::parse_csv( $csv ), 'samma fil ger samma radnycklar' );
+$latin = mb_convert_encoding( substr( $csv, 3 ), 'Windows-1252', 'UTF-8' );
+check( count( OWLM_Plusgiro::parse_csv( $latin ) ) === 7, 'fil i Windows-teckenkodning läses också' );
+$orders = array(
+	'901' => array( 'id' => 901, 'total' => 750.0, 'paid' => false ),
+	'902' => array( 'id' => 902, 'total' => 750.0, 'paid' => false ),
+	'903' => array( 'id' => 903, 'total' => 250.0, 'paid' => false ),
+	'904' => array( 'id' => 904, 'total' => 750.0, 'paid' => true ),
+);
+$st = array_column( OWLM_Plusgiro::classify( $rows, $orders, array() ), 'state' );
+check( array( 'match', 'amount', 'guess', 'none', 'out', 'paid', 'unknown' ) === $st, 'stämmer, fel belopp, förslag, okänd, utbetalning, redan betald, okänt nummer' );
+$cl = OWLM_Plusgiro::classify( $rows, $orders, array() );
+check( $cl[0]['select'] && ! $cl[1]['select'] && ! $cl[2]['select'], 'bara rader som stämmer är förkryssade' );
+$again = OWLM_Plusgiro::classify( $rows, $orders, array( $rows[0]['key'] => 901, $rows[3]['key'] => 0 ) );
+check( 'done' === $again[0]['state'] && 'done' === $again[3]['state'], 'en fil som laddas upp igen räknas inte två gånger' );
+$dup = OWLM_Plusgiro::parse_csv( $csv . "2026/01/12;750,00;;;Testklubben AK;TESTKLUBBEN AK;ANM-901;;10750,00;SEK;\n" );
+check( $dup[0]['key'] !== $dup[7]['key'], 'två likadana betalningar samma dag hålls isär' );
+$bad = false;
+try {
+	OWLM_Plusgiro::parse_csv( "a;b\n1;2\n" );
+} catch ( Exception $e ) {
+	$bad = true;
+}
+check( $bad, 'fel fil ger ett tydligt fel' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );
