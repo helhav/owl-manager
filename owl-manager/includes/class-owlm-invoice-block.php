@@ -23,13 +23,13 @@ final class OWLM_Invoice_Block extends AbstractPaymentMethodType {
 
 	public function get_payment_method_script_handles() {
 		wp_register_script(
-			'owlm-invoice-block',
+			'owlm-payment-blocks',
 			OWLM_URL . 'assets/owlm-invoice-block.js',
 			array( 'wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-html-entities' ),
 			OWLM_VERSION,
 			true
 		);
-		return array( 'owlm-invoice-block' );
+		return array( 'owlm-payment-blocks' );
 	}
 
 	public function get_payment_method_data() {

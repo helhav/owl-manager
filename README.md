@@ -142,3 +142,11 @@ Under Owl → Testläge slår du på testläget. Då skickas inga mejl alls frå
 ```
 php tests/run.php
 ```
+
+## Swish via Stripe
+
+Betalsättet Swish (Stripe) skickar föreningen till Stripes betalsida, där Swish-appen öppnas i mobilen och en QR-kod visas på datorn. När betalningen är klar markeras ordern betald, både när föreningen kommer tillbaka till sajten och via webhooken. Återbetalning görs från ordern i WooCommerce.
+
+- Använder nyckeln och webhooken under Faktura (Stripe). Lägg till händelsen `checkout.session.completed` på webhooken.
+- Nyckeln behöver även Checkout Sessions (skriva), PaymentIntents (läsa) och Refunds (skriva).
+- Swish måste vara öppnat för kontot i Stripe innan betalsättet slås på. Belopp 3–150 000 kr, bara SEK.

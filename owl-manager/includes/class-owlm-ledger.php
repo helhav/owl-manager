@@ -170,7 +170,7 @@ class OWLM_Ledger {
 				'qty'      => $qty,
 				'amount'   => round( (float) $order->get_total() * $share, 2 ),
 				'refunded' => round( (float) $order->get_total_refunded() * $share, 2 ),
-				'fee'      => round( (float) ( $order->get_meta( '_wcpay_transaction_fee' ) ?: $order->get_meta( '_owlm_stripe_fee' ) ) * $share, 2 ),
+				'fee'      => round( (float) ( $order->get_meta( '_wcpay_transaction_fee' ) ?: ( $order->get_meta( '_stripe_fee' ) ?: $order->get_meta( '_owlm_stripe_fee' ) ) ) * $share, 2 ),
 				'method'   => (string) $order->get_payment_method_title(),
 				'status'   => function_exists( 'wc_get_order_status_name' ) ? wc_get_order_status_name( $order->get_status() ) : $order->get_status(),
 			);

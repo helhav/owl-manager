@@ -6,18 +6,24 @@
 	}
 	var el = window.wp.element.createElement;
 	var decode = window.wp.htmlEntities ? window.wp.htmlEntities.decodeEntities : function ( s ) { return s; };
-	var data = settings.getSetting( 'owlm_invoice_data', {} );
-	var title = decode( data.title || 'Faktura' );
-	var Content = function () {
-		return el( 'div', null, decode( data.description || '' ) );
-	};
-	registry.registerPaymentMethod( {
-		name: 'owlm_invoice',
-		label: el( 'span', null, title ),
-		ariaLabel: title,
-		content: el( Content ),
-		edit: el( Content ),
-		canMakePayment: function () { return true; },
-		supports: { features: [ 'products' ] }
+	// Owl Managers egna betalsätt: Faktura och Swish via förbundets Stripe-konto.
+	[ [ 'owlm_invoice', 'Faktura' ], [ 'owlm_swish', 'Swish' ] ].forEach( function ( m ) {
+		var data = settings.getSetting( m[ 0 ] + '_data', null );
+		if ( ! data ) {
+			return;
+		}
+		var title = decode( data.title || m[ 1 ] );
+		var Content = function () {
+			return el( 'div', null, decode( data.description || '' ) );
+		};
+		registry.registerPaymentMethod( {
+			name: m[ 0 ],
+			label: el( 'span', null, title ),
+			ariaLabel: title,
+			content: el( Content ),
+			edit: el( Content ),
+			canMakePayment: function () { return true; },
+			supports: { features: [ 'products' ] }
+		} );
 	} );
 } )();

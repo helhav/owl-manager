@@ -457,6 +457,16 @@ check( ! OWLM_Invoice::verify( $body . ' ', $sig, 'whsec_test', $t + 10 ), 'änd
 check( ! OWLM_Invoice::verify( $body, $sig, 'whsec_annan', $t + 10 ), 'fel nyckel avvisas' );
 check( ! OWLM_Invoice::verify( $body, $sig, 'whsec_test', $t + 600 ), 'gammal händelse avvisas' );
 
+echo "\nSwish via Stripe\n";
+check( OWLM_Swish::amount_ok( 750, 'SEK' ), '750 kr går med Swish' );
+check( ! OWLM_Swish::amount_ok( 2, 'SEK' ), 'under 3 kr går inte' );
+check( ! OWLM_Swish::amount_ok( 150001, 'SEK' ), 'över 150 000 kr går inte' );
+check( ! OWLM_Swish::amount_ok( 750, 'EUR' ), 'bara svenska kronor' );
+check( 'Order-817' === OWLM_Swish::reference( '817' ), 'referensen i Swish-appen' );
+check( 'Order-12Ax' === OWLM_Swish::reference( '12 A/x' ), 'otillåtna tecken tas bort ur referensen' );
+check( 35 === strlen( OWLM_Swish::reference( str_repeat( '9', 50 ) ) ), 'lång referens kortas till 35 tecken' );
+check( 'Anmälan till Serie 1, order 900' === OWLM_Swish::line_name( array( 'Serie 1', 'Serie 1' ), 900 ), 'en rad per order på betalsidan, utan dubbletter' );
+
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";
 exit( $GLOBALS['owlm_failures'] ? 1 : 0 );

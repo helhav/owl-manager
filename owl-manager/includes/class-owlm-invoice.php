@@ -313,13 +313,18 @@ class OWLM_Invoice {
 			return new WP_REST_Response( array( 'error' => 'signature' ), 400 );
 		}
 		$event = json_decode( $payload, true );
+		$type  = (string) ( $event['type'] ?? '' );
+		if ( 0 === strpos( $type, 'checkout.session.' ) ) {
+			// Swish går via Stripes betalsida och delar webhook med fakturorna.
+			$done = class_exists( 'OWLM_Swish' ) && OWLM_Swish::webhook_event( $type, (array) ( $event['data']['object'] ?? array() ) );
+			return new WP_REST_Response( $done ? array( 'ok' => true ) : array( 'ignored' => true ), 200 );
+		}
 		$inv   = $event['data']['object'] ?? array();
 		$order = ! empty( $inv['metadata']['order_id'] ) && function_exists( 'wc_get_order' ) ? wc_get_order( (int) $inv['metadata']['order_id'] ) : null;
 		if ( ! $order || $order->get_meta( '_owlm_stripe_invoice' ) !== ( $inv['id'] ?? '' ) ) {
 			// Inte vår faktura, eller från en annan sajt. Svara ok så att Stripe inte försöker igen.
 			return new WP_REST_Response( array( 'ignored' => true ), 200 );
 		}
-		$type = (string) ( $event['type'] ?? '' );
 		if ( 'invoice.paid' === $type && ! $order->is_paid() ) {
 			$fee = self::fee( $inv );
 			if ( null !== $fee ) {

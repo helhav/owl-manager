@@ -38,7 +38,7 @@ class OWLM_Invoice_Gateway extends WC_Payment_Gateway {
 			'description'    => array(
 				'title'   => 'Text i kassan',
 				'type'    => 'textarea',
-				'default' => 'Fakturan skickas till e-postadressen ovan. Föreningen kan betala med bankgiro, banköverföring eller kort via länken i fakturan.',
+				'default' => 'Fakturan skickas till e-postadressen ovan. Föreningen betalar med kort via länken i fakturan.',
 			),
 			'secret_key'     => array(
 				'title'       => 'Hemlig nyckel från Stripe',
@@ -49,7 +49,7 @@ class OWLM_Invoice_Gateway extends WC_Payment_Gateway {
 			'webhook_secret' => array(
 				'title'       => 'Signeringsnyckel för webhook',
 				'type'        => 'password',
-				'description' => 'Börjar med whsec_. Skapa en webhook i Stripe till adressen <code>' . esc_html( OWLM_Invoice::webhook_url() ) . '</code> med händelserna invoice.paid, invoice.voided och invoice.marked_uncollectible.',
+				'description' => 'Börjar med whsec_. Skapa en webhook i Stripe till adressen <code>' . esc_html( OWLM_Invoice::webhook_url() ) . '</code> med händelserna invoice.paid, invoice.voided, invoice.marked_uncollectible och, för Swish, checkout.session.completed.',
 				'default'     => '',
 			),
 		);
