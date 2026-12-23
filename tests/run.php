@@ -513,6 +513,12 @@ check( '2026-12-23' === OWLM_Plusgiro::next_bank_day( '2026-12-22' ), 'plusgirof
 check( '2026-12-28' === OWLM_Plusgiro::next_bank_day( '2026-12-23' ), 'julafton, juldagen, annandagen och helgen hoppas över' );
 check( '2027-03-30' === OWLM_Plusgiro::next_bank_day( '2027-03-25' ), 'påsken hoppas över' );
 check( '2027-01-07' === OWLM_Plusgiro::next_bank_day( '2027-01-05' ), 'trettondagen hoppas över' );
+check( OWLM_Plusgiro::reminder_due( '2027-01-12', 'daily', '', 3 ), 'påminnelse en vanlig tisdag när en faktura har förfallit' );
+check( ! OWLM_Plusgiro::reminder_due( '2027-01-12', 'daily', '', 0 ), 'ingen påminnelse när inget har förfallit' );
+check( ! OWLM_Plusgiro::reminder_due( '2027-01-12', 'daily', '2027-01-12', 3 ), 'högst en påminnelse per dag' );
+check( ! OWLM_Plusgiro::reminder_due( '2027-01-16', 'daily', '', 3 ) && ! OWLM_Plusgiro::reminder_due( '2026-12-24', 'daily', '', 3 ), 'ingen påminnelse på helger och julafton' );
+check( OWLM_Plusgiro::reminder_due( '2027-01-11', 'weekly', '', 3 ) && ! OWLM_Plusgiro::reminder_due( '2027-01-12', 'weekly', '', 3 ), 'veckovis går på måndagen' );
+check( OWLM_Plusgiro::reminder_due( '2027-03-30', 'weekly', '', 3 ), 'veckovis går på tisdagen efter annandag påsk' );
 
 echo "\nExportfil: $out\n";
 echo $GLOBALS['owlm_failures'] ? "{$GLOBALS['owlm_failures']} test misslyckades\n" : "Alla test gick igenom\n";

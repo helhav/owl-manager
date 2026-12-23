@@ -19,6 +19,8 @@ class OWLM_Plusgiro {
 	const PREFIX  = 'ANM';
 	const DONE    = 'owlm_pg_done';
 	const SLUG    = 'owlm-plusgiro';
+	const REMIND  = 'owlm_pg_reminder';
+	const CRON    = 'owlm_pg_reminder_run';
 
 	public static function init() {
 		add_filter( 'woocommerce_payment_gateways', array( __CLASS__, 'register_gateway' ) );
@@ -29,6 +31,10 @@ class OWLM_Plusgiro {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
 		add_action( 'admin_post_owlm_pg_upload', array( __CLASS__, 'handle_upload' ) );
 		add_action( 'admin_post_owlm_pg_approve', array( __CLASS__, 'handle_approve' ) );
+		add_action( 'admin_post_owlm_pg_manual', array( __CLASS__, 'handle_manual' ) );
+		add_action( 'admin_post_owlm_pg_settings', array( __CLASS__, 'handle_settings' ) );
+		add_action( self::CRON, array( __CLASS__, 'run_reminder' ) );
+		add_action( 'init', array( __CLASS__, 'schedule' ) );
 	}
 
 	public static function register_gateway( $gateways ) {
@@ -695,27 +701,193 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 		if ( ! array_filter( $open ) ) {
 			echo '<p>Inga.</p>';
 		} else {
-			echo '<table class="widefat striped"><thead><tr><th>Faktura</th><th>Förening</th><th>Belopp</th><th>Förfaller</th><th></th></tr></thead><tbody>';
+			echo '<table class="widefat striped"><thead><tr><th>Faktura</th><th>Förening</th><th>Belopp</th><th>Förfaller</th><th></th><th>Betald utan fil</th></tr></thead><tbody>';
 			foreach ( $open as $n => $o ) {
 				if ( ! $o ) {
 					continue;
 				}
 				$due = (string) $o->get_meta( '_owlm_invoice_due' );
 				printf(
-					'<tr><td><a href="%s">%s</a></td><td>%s</td><td>%s kr</td><td%s>%s</td><td><a href="%s" target="_blank">Visa fakturan</a></td></tr>',
+					'<tr><td><a href="%s">%s</a></td><td>%s</td><td>%s kr</td><td%s>%s</td><td><a href="%s" target="_blank">Visa fakturan</a></td><td>%s</td></tr>',
 					esc_url( $o->get_edit_order_url() ),
 					esc_html( self::reference( $n ) ),
 					esc_html( OWLM_Invoice::customer_name( $o ) ),
 					esc_html( self::kr( (float) $o->get_total() ) ),
 					$due && $due < $today ? ' style="color:#d63638;font-weight:600"' : '',
 					esc_html( $due . ( $due && $due < $today ? ' (förfallen)' : '' ) ),
-					esc_url( self::invoice_url( $o ) )
+					esc_url( self::invoice_url( $o ) ),
+					self::manual_form( $o ) // phpcs:ignore WordPress.Security.EscapeOutput
 				);
 			}
 			echo '</tbody></table>';
 		}
 		self::paid_history();
+		self::reminder_form();
 		echo '</div>';
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Markera betald för hand                                             */
+	/* ------------------------------------------------------------------ */
+
+	private static function manual_form( $order ) {
+		return sprintf(
+			'<form method="post" action="%s" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">%s<input type="hidden" name="action" value="owlm_pg_manual"><input type="hidden" name="order" value="%d"><input type="date" name="date" value="%s" max="%s" required style="width:9em"><input type="text" name="amount" value="%s" size="6" inputmode="decimal" aria-label="Inbetalt belopp"> kr <button type="submit" class="button button-small" onclick="return confirm(\'Markera %s som betald?\')">Markera betald</button></form>',
+			esc_url( admin_url( 'admin-post.php' ) ),
+			wp_nonce_field( 'owlm_pg_manual_' . $order->get_id(), '_wpnonce', true, false ),
+			(int) $order->get_id(),
+			esc_attr( wp_date( 'Y-m-d' ) ),
+			esc_attr( wp_date( 'Y-m-d' ) ),
+			esc_attr( str_replace( '.', ',', (string) (float) $order->get_total() ) ),
+			esc_attr( (string) $order->get_meta( '_owlm_pg_ref' ) )
+		);
+	}
+
+	public static function handle_manual() {
+		$id = absint( $_POST['order'] ?? 0 );
+		if ( ! current_user_can( OWLM_Export::capability() ) ) {
+			wp_die( 'Du har inte behörighet.', 403 );
+		}
+		check_admin_referer( 'owlm_pg_manual_' . $id );
+		$order  = wc_get_order( $id );
+		$date   = self::parse_date( sanitize_text_field( wp_unslash( $_POST['date'] ?? '' ) ) );
+		$amount = self::parse_amount( sanitize_text_field( wp_unslash( $_POST['amount'] ?? '' ) ) );
+		if ( ! $order || self::GATEWAY !== $order->get_payment_method() || $order->is_paid() ) {
+			self::back( 'error', 'Fakturan hittades inte eller är redan betald.' );
+		}
+		if ( '' === $date || null === $amount || $amount <= 0 ) {
+			self::back( 'error', 'Fyll i datum och belopp.' );
+		}
+		$note = sprintf( 'Betald till plusgiro %s, %s kr. Markerad som betald för hand av %s.', $date, self::kr( $amount ), wp_get_current_user()->display_name );
+		if ( abs( $amount - (float) $order->get_total() ) >= 0.005 ) {
+			$note .= sprintf( ' OBS: fakturan är på %s kr.', self::kr( (float) $order->get_total() ) );
+		}
+		$order->update_meta_data( '_owlm_pg_paid_amount', $amount );
+		$order->update_meta_data( '_owlm_pg_manual', 1 );
+		$order->set_date_paid( strtotime( $date . ' 12:00:00 ' . wp_timezone_string() ) );
+		$order->add_order_note( $note );
+		$order->payment_complete( 'PG ' . $date . ' manuell' );
+		self::back( 'success', 'Fakturan ' . $order->get_meta( '_owlm_pg_ref' ) . ' är markerad som betald.' );
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Påminnelse om att läsa in filen från Nordea                         */
+	/* ------------------------------------------------------------------ */
+
+	public static function reminder_settings() {
+		$s = get_option( self::REMIND, array() );
+		$s = is_array( $s ) ? $s : array();
+		return array(
+			'to'   => (string) ( $s['to'] ?? '' ),
+			'freq' => in_array( $s['freq'] ?? '', array( 'daily', 'weekly' ), true ) ? $s['freq'] : 'daily',
+			'last' => (string) ( $s['last'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Ska påminnelsen gå i dag? Bara bankdagar, och vid veckovis bara första bankdagen i veckan.
+	 * Ren funktion, för testerna.
+	 */
+	public static function reminder_due( $today, $freq, $last, $overdue_count ) {
+		if ( $overdue_count < 1 || $last === $today ) {
+			return false;
+		}
+		$t = strtotime( $today . ' 12:00:00 UTC' );
+		if ( (int) gmdate( 'N', $t ) > 5 || in_array( $today, self::bank_holidays( (int) substr( $today, 0, 4 ) ), true ) ) {
+			return false;
+		}
+		if ( 'weekly' === $freq ) {
+			// Första bankdagen i veckan: ingen tidigare bankdag samma vecka.
+			for ( $i = 1; $i < (int) gmdate( 'N', $t ); $i++ ) {
+				$d = gmdate( 'Y-m-d', $t - $i * DAY_IN_SECONDS );
+				if ( ! in_array( $d, self::bank_holidays( (int) substr( $d, 0, 4 ) ), true ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	public static function schedule() {
+		if ( ! wp_next_scheduled( self::CRON ) ) {
+			$first = strtotime( wp_date( 'Y-m-d' ) . ' 07:30:00 ' . wp_timezone_string() );
+			wp_schedule_event( $first < time() ? $first + DAY_IN_SECONDS : $first, 'daily', self::CRON );
+		}
+	}
+
+	/** Obetalda plusgirofakturor som WC_Order. */
+	private static function open_orders() {
+		$out = array();
+		foreach ( self::invoice_orders() as $o ) {
+			if ( ! $o['paid'] ) {
+				$order = wc_get_order( $o['id'] );
+				if ( $order ) {
+					$out[] = $order;
+				}
+			}
+		}
+		return $out;
+	}
+
+	public static function run_reminder() {
+		$s = self::reminder_settings();
+		$to = array_filter( array_map( 'sanitize_email', array_map( 'trim', explode( ',', $s['to'] ) ) ) );
+		if ( ! $to || ! self::enabled() ) {
+			return;
+		}
+		$open    = self::open_orders();
+		$today   = wp_date( 'Y-m-d' );
+		$overdue = count( array_filter( $open, static fn( $o ) => (string) $o->get_meta( '_owlm_invoice_due' ) < $today && '' !== (string) $o->get_meta( '_owlm_invoice_due' ) ) );
+		if ( ! self::reminder_due( $today, $s['freq'], $s['last'], $overdue ) ) {
+			return;
+		}
+		$sum   = 0.0;
+		$late  = 0;
+		$lines = array();
+		foreach ( $open as $o ) {
+			$due   = (string) $o->get_meta( '_owlm_invoice_due' );
+			$sum  += (float) $o->get_total();
+			$late += ( $due && $due < $today ) ? 1 : 0;
+			$lines[] = sprintf( '- %s, %s, %s kr, förfaller %s%s', $o->get_meta( '_owlm_pg_ref' ), OWLM_Invoice::customer_name( $o ), self::kr( (float) $o->get_total() ), $due, $due && $due < $today ? ' (förfallen)' : '' );
+		}
+		$page = admin_url( 'edit.php?post_type=' . OWLM_Competitions::POST_TYPE . '&page=' . self::SLUG );
+		$body = sprintf( "Hej!\n\nDet finns %d obetalda plusgirofakturor på %s kr%s.\n\n%s\n\nSå prickar du av dem:\n1. Logga in i Nordea Business och ladda ner kontohändelserna för plusgirot som CSV: https://corporate.nordea.se/\n2. Läs in filen här: %s\n3. Kontrollera och godkänn.\n\nHar en förening betalat på annat sätt kan du markera fakturan som betald för hand på samma sida.\n", count( $open ), self::kr( $sum ), $late ? sprintf( ', varav %d %s', $late, 1 === $late ? 'har förfallit' : 'har förfallit' ) : '', implode( "\n", $lines ), $page );
+		wp_mail( $to, 1 === $late ? 'Påminnelse: en plusgirofaktura har förfallit' : sprintf( 'Påminnelse: %d plusgirofakturor har förfallit', $late ), $body );
+		$s['last'] = $today;
+		update_option( self::REMIND, $s, false );
+	}
+
+	public static function handle_settings() {
+		if ( ! current_user_can( OWLM_Export::capability() ) ) {
+			wp_die( 'Du har inte behörighet.', 403 );
+		}
+		check_admin_referer( 'owlm_pg_settings' );
+		$s    = self::reminder_settings();
+		$raw  = array_map( 'trim', explode( ',', sanitize_text_field( wp_unslash( $_POST['to'] ?? '' ) ) ) );
+		$good = array_filter( array_map( 'sanitize_email', $raw ) );
+		$s['to']   = implode( ', ', $good );
+		$s['freq'] = 'weekly' === ( $_POST['freq'] ?? '' ) ? 'weekly' : 'daily';
+		update_option( self::REMIND, $s, false );
+		self::back( 'success', $good ? 'Påminnelsen är sparad och går till ' . $s['to'] . '.' : 'Påminnelsen är avstängd.' );
+	}
+
+	private static function reminder_form() {
+		$s = self::reminder_settings();
+		echo '<h2>Påminnelse om att läsa in filen</h2>';
+		echo '<p>Ett mejl klockan halv åtta på bankdagar när någon plusgirofaktura har förfallit utan att vara avprickad. Mejlet listar alla obetalda fakturor och länkar hit. Inget förfallet, inget mejl.</p>';
+		printf( '<form method="post" action="%s">', esc_url( admin_url( 'admin-post.php' ) ) );
+		wp_nonce_field( 'owlm_pg_settings' );
+		echo '<input type="hidden" name="action" value="owlm_pg_settings"><table class="form-table"><tr><th><label for="owlm-pg-to">Skicka till</label></th><td>';
+		printf( '<input type="text" id="owlm-pg-to" name="to" value="%s" class="regular-text" placeholder="namn@exempel.se"><p class="description">Flera adresser skiljs med komma. Tomt = ingen påminnelse.</p></td></tr>', esc_attr( $s['to'] ) );
+		echo '<tr><th>Hur ofta</th><td>';
+		printf( '<label><input type="radio" name="freq" value="daily"%s> Varje bankdag</label><br>', checked( 'daily', $s['freq'], false ) );
+		printf( '<label><input type="radio" name="freq" value="weekly"%s> En gång i veckan (första bankdagen)</label>', checked( 'weekly', $s['freq'], false ) );
+		echo '</td></tr></table>';
+		submit_button( 'Spara påminnelsen', 'secondary', 'submit', false );
+		if ( $s['last'] ) {
+			printf( ' <span class="description">Senast skickad %s.</span>', esc_html( $s['last'] ) );
+		}
+		echo '</form>';
 	}
 
 	/** Betalda plusgirofakturor, senast betalda först. */

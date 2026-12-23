@@ -160,6 +160,8 @@ Samma fil eller överlappande perioder kan laddas upp igen. Rader som redan är 
 
 Plusgironumret fylls i under WooCommerce › Betalningar › Faktura (plusgiro).
 
+En faktura som betalats på annat sätt markeras som betald för hand i listan över obetalda (datum och belopp). Längst ner på sidan ställs påminnelsen in: ett mejl klockan 07.30 på bankdagar när någon plusgirofaktura har förfallit, dagligen eller första bankdagen i veckan.
+
 ## Swish via Stripe
 
 Betalsättet Swish (Stripe) skickar föreningen till Stripes betalsida, där Swish-appen öppnas i mobilen och en QR-kod visas på datorn. När betalningen är klar markeras ordern betald, både när föreningen kommer tillbaka till sajten och via webhooken. Återbetalning görs från ordern i WooCommerce.
