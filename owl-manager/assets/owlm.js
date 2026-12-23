@@ -93,9 +93,7 @@
 	function update() {
 		renumber();
 		var count = list ? list.querySelectorAll('[data-owlm-lifter]').length : 0;
-		var extraInput = form.querySelector('[data-owlm-extra]');
-		var extra = extraInput ? Math.max(0, parseInt(extraInput.value, 10) || 0) : 0;
-		var due = Math.max(0, count - paid) + extra;
+		var due = Math.max(0, count - paid);
 		var countEl = form.querySelector('[data-owlm-count]');
 		var dueEl = form.querySelector('[data-owlm-due]');
 		var submit = form.querySelector('[data-owlm-submit]');
@@ -547,9 +545,6 @@
 			return;
 		}
 		var row = e.target.closest('[data-owlm-lifter]');
-		if (e.target.matches('[data-owlm-extra]')) {
-			update();
-		}
 		if (!row) {
 			return;
 		}

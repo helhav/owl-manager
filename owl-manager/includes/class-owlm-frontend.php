@@ -531,11 +531,6 @@ class OWLM_Frontend {
 						<strong><?php echo (int) $paid; ?></strong> betalda platser<?php echo $invoiced ? ', <strong>' . (int) $invoiced . '</strong> på obetald faktura' : ''; ?>.
 						<span data-owlm-due></span>
 					</div>
-					<?php if ( $c['price'] > 0 && OWLM_WooCommerce::active() ) : ?>
-					<label class="owlm-extra">Köp extra platser
-						<input type="number" name="extra_slots" min="0" max="50" value="0" inputmode="numeric" data-owlm-extra>
-					</label>
-					<?php endif; ?>
 					<?php if ( self::$preview ) : ?>
 					<button type="button" class="owlm-btn owlm-btn--primary" disabled>Förhandsvisning, går inte att spara</button>
 					<?php else : ?>
@@ -1034,7 +1029,6 @@ class OWLM_Frontend {
 			'note'          => sanitize_textarea_field( $raw['note'] ?? '' ),
 		);
 		$rows  = is_array( $raw['lifters'] ?? null ) ? $raw['lifters'] : array();
-		$extra = max( 0, min( 50, absint( $raw['extra_slots'] ?? 0 ) ) );
 
 		list( $lifters, $row_errors ) = OWLM_Registrations::validate_lifters( $c, $rows );
 
@@ -1116,7 +1110,7 @@ class OWLM_Frontend {
 
 		$entry = OWLM_Registrations::get_entry_by_id( $entry_id );
 		// Platser som redan ligger på en obetald faktura ska inte faktureras igen.
-		$due   = max( 0, OWLM_Registrations::unpaid_count( $entry, count( $lifters ) ) - OWLM_Invoice::pending_slots( $entry ) ) + $extra;
+		$due   = max( 0, OWLM_Registrations::unpaid_count( $entry, count( $lifters ) ) - OWLM_Invoice::pending_slots( $entry ) );
 
 		do_action( 'owlm_entry_saved', $entry, $c, $lifters );
 

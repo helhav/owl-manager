@@ -82,8 +82,6 @@
 .owlm-summary > div { flex: 1 1 220px; }
 .owlm-summary [data-owlm-due] { display: block; font-weight: 700; }
 .owlm-summary .owlm-btn { flex: 1 1 100%; }
-.owlm-extra { flex-direction: row !important; align-items: center; gap: .5rem !important; }
-.owlm-extra input { width: 5rem !important; }
 
 .owlm-msg { border-radius: var(--owlm-radius); padding: .8rem 1rem; margin: 0 0 1rem; border: 1px solid currentColor; }
 .owlm-msg ul { margin: 0; padding-left: 1.1rem; }
