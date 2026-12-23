@@ -691,28 +691,71 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 			}
 		}
 		echo '<h2>Obetalda plusgirofakturor</h2>';
-		if ( ! $open ) {
-			echo '<p>Inga.</p></div>';
-			return;
-		}
 		$today = wp_date( 'Y-m-d' );
-		echo '<table class="widefat striped"><thead><tr><th>Faktura</th><th>Förening</th><th>Belopp</th><th>Förfaller</th><th></th></tr></thead><tbody>';
-		foreach ( $open as $n => $o ) {
-			if ( ! $o ) {
+		if ( ! array_filter( $open ) ) {
+			echo '<p>Inga.</p>';
+		} else {
+			echo '<table class="widefat striped"><thead><tr><th>Faktura</th><th>Förening</th><th>Belopp</th><th>Förfaller</th><th></th></tr></thead><tbody>';
+			foreach ( $open as $n => $o ) {
+				if ( ! $o ) {
+					continue;
+				}
+				$due = (string) $o->get_meta( '_owlm_invoice_due' );
+				printf(
+					'<tr><td><a href="%s">%s</a></td><td>%s</td><td>%s kr</td><td%s>%s</td><td><a href="%s" target="_blank">Visa fakturan</a></td></tr>',
+					esc_url( $o->get_edit_order_url() ),
+					esc_html( self::reference( $n ) ),
+					esc_html( OWLM_Invoice::customer_name( $o ) ),
+					esc_html( self::kr( (float) $o->get_total() ) ),
+					$due && $due < $today ? ' style="color:#d63638;font-weight:600"' : '',
+					esc_html( $due . ( $due && $due < $today ? ' (förfallen)' : '' ) ),
+					esc_url( self::invoice_url( $o ) )
+				);
+			}
+			echo '</tbody></table>';
+		}
+		self::paid_history();
+		echo '</div>';
+	}
+
+	/** Betalda plusgirofakturor, senast betalda först. */
+	private static function paid_history() {
+		echo '<h2>Betalda plusgirofakturor</h2>';
+		$paid = array();
+		foreach ( self::invoice_orders() as $o ) {
+			if ( ! $o['paid'] ) {
 				continue;
 			}
-			$due = (string) $o->get_meta( '_owlm_invoice_due' );
+			$order = wc_get_order( $o['id'] );
+			if ( $order && $order->is_paid() || ( $order && 'refunded' === $order->get_status() ) ) {
+				$paid[] = $order;
+			}
+		}
+		if ( ! $paid ) {
+			echo '<p>Inga än.</p>';
+			return;
+		}
+		usort( $paid, static fn( $a, $b ) => ( $b->get_date_paid() ? $b->get_date_paid()->getTimestamp() : 0 ) <=> ( $a->get_date_paid() ? $a->get_date_paid()->getTimestamp() : 0 ) );
+		$sum = 0.0;
+		echo '<table class="widefat striped"><thead><tr><th>Betald</th><th>Faktura</th><th>Förening</th><th style="text-align:right">Fakturerat</th><th style="text-align:right">Inbetalt</th><th>Status</th><th></th></tr></thead><tbody>';
+		foreach ( $paid as $order ) {
+			$got  = $order->get_meta( '_owlm_pg_paid_amount' );
+			$got  = '' === $got ? (float) $order->get_total() : (float) $got;
+			$sum += $got;
+			$diff = abs( $got - (float) $order->get_total() ) >= 0.005;
 			printf(
-				'<tr><td><a href="%s">%s</a></td><td>%s</td><td>%s kr</td><td%s>%s</td><td><a href="%s" target="_blank">Visa fakturan</a></td></tr>',
-				esc_url( $o->get_edit_order_url() ),
-				esc_html( self::reference( $n ) ),
-				esc_html( OWLM_Invoice::customer_name( $o ) ),
-				esc_html( self::kr( (float) $o->get_total() ) ),
-				$due && $due < $today ? ' style="color:#d63638;font-weight:600"' : '',
-				esc_html( $due . ( $due && $due < $today ? ' (förfallen)' : '' ) ),
-				esc_url( self::invoice_url( $o ) )
+				'<tr><td>%s</td><td><a href="%s">%s</a></td><td>%s</td><td style="text-align:right">%s kr</td><td style="text-align:right%s">%s kr</td><td>%s</td><td><a href="%s" target="_blank">Visa fakturan</a></td></tr>',
+				esc_html( $order->get_date_paid() ? $order->get_date_paid()->date_i18n( 'Y-m-d' ) : '' ),
+				esc_url( $order->get_edit_order_url() ),
+				esc_html( (string) $order->get_meta( '_owlm_pg_ref' ) ),
+				esc_html( OWLM_Invoice::customer_name( $order ) ),
+				esc_html( self::kr( (float) $order->get_total() ) ),
+				$diff ? ';color:#b32d2e;font-weight:600' : '',
+				esc_html( self::kr( $got ) ),
+				esc_html( wc_get_order_status_name( $order->get_status() ) ),
+				esc_url( self::invoice_url( $order ) )
 			);
 		}
-		echo '</tbody></table></div>';
+		printf( '</tbody><tfoot><tr><th colspan="4">Totalt %s</th><th style="text-align:right">%s kr</th><th colspan="2"></th></tr></tfoot></table>', esc_html( 1 === count( $paid ) ? '1 faktura' : count( $paid ) . ' fakturor' ), esc_html( self::kr( $sum ) ) );
 	}
 }

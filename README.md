@@ -154,6 +154,8 @@ Pricka av betalningarna under **Tävlingsanmälan › Plusgiro**:
 3. Rader som stämmer är förkryssade. Fel belopp, nummer utan `ANM` och okända nummer visas för granskning. Inget markeras som betalt förrän du godkänner.
 4. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort ur listan. De visas inte igen i senare filer. Ångra under Visa alla.
 
+Under listan över obetalda fakturor finns historiken över betalda plusgirofakturor, med betalningsdag, fakturerat och inbetalt belopp.
+
 Samma fil eller överlappande perioder kan laddas upp igen. Rader som redan är hanterade känns igen och räknas inte två gånger. Utbetalningar hoppas över. Plusgirobetalningar kommer med i verifikatet med betalningsdagen från banken.
 
 Plusgironumret fylls i under WooCommerce › Betalningar › Faktura (plusgiro).
