@@ -499,7 +499,7 @@ check( array( 'match', 'amount', 'guess', 'none', 'out', 'paid', 'unknown' ) ===
 $cl = OWLM_Plusgiro::classify( $rows, $orders, array() );
 check( $cl[0]['select'] && ! $cl[1]['select'] && ! $cl[2]['select'], 'bara rader som stämmer är förkryssade' );
 $again = OWLM_Plusgiro::classify( $rows, $orders, array( $rows[0]['key'] => 901, $rows[3]['key'] => 0 ) );
-check( 'done' === $again[0]['state'] && 'done' === $again[3]['state'], 'en fil som laddas upp igen räknas inte två gånger' );
+check( 'done' === $again[0]['state'] && 'removed' === $again[3]['state'], 'en fil som laddas upp igen räknas inte två gånger, och borttagna rader kommer inte tillbaka' );
 $dup = OWLM_Plusgiro::parse_csv( $csv . "2026/01/12;750,00;;;Testklubben AK;TESTKLUBBEN AK;ANM-901;;10750,00;SEK;\n" );
 check( $dup[0]['key'] !== $dup[7]['key'], 'två likadana betalningar samma dag hålls isär' );
 $bad = false;

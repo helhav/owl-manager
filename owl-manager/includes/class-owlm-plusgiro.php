@@ -172,7 +172,7 @@ class OWLM_Plusgiro {
 	 * @param array   $orders ordernummer => array( id, total, paid )  (plusgirofakturor)
 	 * @param array   $done   radnyckel => order-id (0 = markerad som hanterad utan order)
 	 * @return array[] raderna med state, order, select och note
-	 *   state: match | amount | guess | paid | unknown | none | done | out
+	 *   state: match | amount | guess | paid | unknown | none | done | removed | out
 	 */
 	public static function classify( array $rows, array $orders, array $done ) {
 		$out = array();
@@ -180,10 +180,12 @@ class OWLM_Plusgiro {
 			$r['order']  = '';
 			$r['select'] = false;
 			$r['note']   = '';
-			if ( isset( $done[ $r['key'] ] ) ) {
+			if ( isset( $done[ $r['key'] ] ) && ! $done[ $r['key'] ] ) {
+				$r['state'] = 'removed';
+				$r['note']  = 'Borttagen från listan';
+			} elseif ( isset( $done[ $r['key'] ] ) ) {
 				$r['state'] = 'done';
-				$r['order'] = $done[ $r['key'] ] ? (string) $done[ $r['key'] ] : '';
-				$r['note']  = 'Redan hanterad';
+				$r['note']  = 'Markerad som betald via filen';
 			} elseif ( $r['amount'] <= 0 ) {
 				$r['state'] = 'out';
 				$r['note']  = 'Utbetalning';
@@ -543,7 +545,12 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 		check_admin_referer( 'owlm_pg_approve' );
 		$rows   = get_transient( self::rows_key() );
 		$keys   = array_map( 'sanitize_key', (array) wp_unslash( $_POST['rows'] ?? array() ) );
-		$ignore = ! empty( $_POST['ignore'] );
+		$ignore  = ! empty( $_POST['ignore'] );
+		$restore = ! empty( $_POST['restore'] );
+		if ( ! empty( $_POST['clear'] ) ) {
+			delete_transient( self::rows_key() );
+			self::back( 'success', 'Listan är tömd. Det du har godkänt och tagit bort är sparat.' );
+		}
 		if ( ! is_array( $rows ) || ! $keys ) {
 			self::back( 'error', 'Kryssa i minst en rad.' );
 		}
@@ -551,7 +558,17 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 		$orders = self::invoice_orders();
 		$count  = 0;
 		foreach ( self::classify( $rows, $orders, $done ) as $r ) {
-			if ( ! in_array( $r['key'], $keys, true ) || 'done' === $r['state'] || 'out' === $r['state'] ) {
+			if ( ! in_array( $r['key'], $keys, true ) ) {
+				continue;
+			}
+			if ( $restore ) {
+				if ( 'removed' === $r['state'] ) {
+					unset( $done[ $r['key'] ] );
+					++$count;
+				}
+				continue;
+			}
+			if ( in_array( $r['state'], array( 'done', 'removed', 'out' ), true ) ) {
 				continue;
 			}
 			if ( $ignore ) {
@@ -579,8 +596,11 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 			++$count;
 		}
 		update_option( self::DONE, $done, false );
+		if ( $restore ) {
+			self::back( 'success', 1 === $count ? 'En rad är tillbaka i listan.' : sprintf( '%d rader är tillbaka i listan.', $count ) );
+		}
 		if ( $ignore ) {
-			self::back( 'success', 1 === $count ? 'En rad markerad som hanterad.' : sprintf( '%d rader markerade som hanterade.', $count ) );
+			self::back( 'success', 1 === $count ? 'En rad är borttagen. Den visas inte igen, inte heller i nästa fil.' : sprintf( '%d rader är borttagna. De visas inte igen, inte heller i nästa fil.', $count ) );
 		}
 		self::back( 'success', 1 === $count ? 'En faktura markerad som betald.' : sprintf( '%d fakturor markerade som betalda.', $count ) );
 	}
@@ -598,7 +618,8 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 			'paid'    => array( 'Redan betald', '#646970' ),
 			'unknown' => array( 'Okänt nummer', '#d63638' ),
 			'none'    => array( 'Ingen faktura', '#646970' ),
-			'done'    => array( 'Hanterad', '#646970' ),
+			'done'    => array( 'Betald', '#00a32a' ),
+			'removed' => array( 'Borttagen', '#646970' ),
 			'out'     => array( 'Utbetalning', '#646970' ),
 		);
 		echo '<div class="wrap"><h1>Plusgiro</h1>';
@@ -614,9 +635,18 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 
 		if ( is_array( $rows ) && $rows ) {
 			$list = self::classify( $rows, $orders, self::done() );
-			$in   = array_filter( $list, static fn( $r ) => 'out' !== $r['state'] );
+			$all    = ! empty( $_GET['alla'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$hidden = array( 'done', 'removed', 'out' );
+			$in     = $all ? $list : array_filter( $list, static fn( $r ) => ! in_array( $r['state'], $hidden, true ) );
+			$nhide  = count( $list ) - count( $in );
 			usort( $in, static fn( $a, $b ) => array_search( $a['state'], array_keys( $labels ), true ) <=> array_search( $b['state'], array_keys( $labels ), true ) ?: strcmp( $b['date'], $a['date'] ) );
+			$base = admin_url( 'edit.php?post_type=' . OWLM_Competitions::POST_TYPE . '&page=' . self::SLUG );
 			echo '<h2>Inbetalningar i filen</h2>';
+			if ( $all ) {
+				printf( '<p><a href="%s">Dölj betalda, borttagna och utbetalningar</a></p>', esc_url( $base ) );
+			} elseif ( $nhide ) {
+				printf( '<p>%d rader är dolda (betalda, borttagna och utbetalningar). <a href="%s">Visa alla</a></p>', (int) $nhide, esc_url( add_query_arg( 'alla', 1, $base ) ) );
+			}
 			printf( '<form method="post" action="%s">', esc_url( admin_url( 'admin-post.php' ) ) );
 			wp_nonce_field( 'owlm_pg_approve' );
 			echo '<input type="hidden" name="action" value="owlm_pg_approve">';
@@ -644,8 +674,14 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 			echo '</tbody></table><p>';
 			submit_button( 'Markera ikryssade som betalda', 'primary', 'submit', false );
 			echo ' ';
-			submit_button( 'Markera ikryssade som hanterade, utan att betala något', 'secondary', 'ignore', false );
-			echo '</p><p class="description">"Stämmer" är förkryssade. Kryssa i "Fel belopp" och "Förslag" bara om du vet att betalningen gäller den fakturan. "Hanterade" göms nästa gång samma rad dyker upp, till exempel bidrag eller betalningar som inte gäller anmälningar.</p></form>';
+			submit_button( 'Ta bort ikryssade från listan', 'secondary', 'ignore', false );
+			if ( $all ) {
+				echo ' ';
+				submit_button( 'Ta tillbaka ikryssade', 'secondary', 'restore', false );
+			}
+			echo ' ';
+			submit_button( 'Töm listan', 'link', 'clear', false, array( 'onclick' => "return confirm('Tömma listan? Det du har godkänt och tagit bort är sparat.')" ) );
+			echo '</p><p class="description">"Stämmer" är förkryssade. Kryssa i "Fel belopp" och "Förslag" bara om du vet att betalningen gäller den fakturan. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort. De visas inte igen, inte heller när du laddar upp en ny fil. Ångra under Visa alla.</p></form>';
 		}
 
 		$open = array();
