@@ -509,6 +509,15 @@ try {
 	$bad = true;
 }
 check( $bad, 'fel fil ger ett tydligt fel' );
+$cands = array(
+	'910' => array( 'total' => 500.0, 'name' => 'Exempel TK', 'paid' => false ),
+	'911' => array( 'total' => 500.0, 'name' => 'Testklubben AK', 'paid' => false ),
+	'912' => array( 'total' => 750.0, 'name' => 'Testklubben AK', 'paid' => false ),
+	'913' => array( 'total' => 500.0, 'name' => 'Testklubben AK', 'paid' => true ),
+);
+check( '911' === OWLM_Plusgiro::suggest( 'TESTKLUBBEN ATLETKLUBB', 500, $cands ), 'förslag: samma belopp och liknande föreningsnamn' );
+check( '912' === OWLM_Plusgiro::suggest( 'Någon annan', 750, $cands ), 'förslag på belopp när namnet inte hjälper' );
+check( '' === OWLM_Plusgiro::suggest( 'Testklubben AK', 123, $cands ), 'inget förslag när inget belopp stämmer' );
 check( '2026-12-23' === OWLM_Plusgiro::next_bank_day( '2026-12-22' ), 'plusgirofakturan förfaller nästa bankdag' );
 check( '2026-12-28' === OWLM_Plusgiro::next_bank_day( '2026-12-23' ), 'julafton, juldagen, annandagen och helgen hoppas över' );
 check( '2027-03-30' === OWLM_Plusgiro::next_bank_day( '2027-03-25' ), 'påsken hoppas över' );

@@ -151,7 +151,8 @@ Pricka av betalningarna under **Tävlingsanmälan › Plusgiro**:
 
 1. Ladda ner kontohändelserna som CSV i Nordea Business.
 2. Ladda upp filen. Sajten letar upp `ANM-nummer` i meddelandet och jämför beloppet.
-3. Rader som stämmer är förkryssade. Fel belopp, nummer utan `ANM` och okända nummer visas för granskning. Inget markeras som betalt förrän du godkänner.
+3. Rader där både fakturanummer och belopp stämmer prickas av direkt vid inläsningen. Fel belopp, nummer utan `ANM` och okända nummer visas för granskning och väntar på att du godkänner.
+   Har föreningen skrivit fel eller inget nummer väljer du rätt faktura i rullgardinen på raden. Ett förslag med samma belopp och liknande föreningsnamn är förvalt men aldrig förkryssat.
 4. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort ur listan. De visas inte igen i senare filer. Ångra under Visa alla.
 
 Under listan över obetalda fakturor finns historiken över betalda plusgirofakturor, med betalningsdag, fakturerat och inbetalt belopp.
