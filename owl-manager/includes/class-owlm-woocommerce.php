@@ -26,6 +26,104 @@ class OWLM_WooCommerce {
 		add_action( 'woocommerce_order_status_completed', array( __CLASS__, 'apply_order' ) );
 		add_action( 'woocommerce_thankyou', array( __CLASS__, 'thankyou_link' ), 5 );
 		add_filter( 'woocommerce_order_item_needs_processing', array( __CLASS__, 'no_processing' ), 10, 3 );
+		add_action( 'woocommerce_order_status_refunded', array( __CLASS__, 'sync_slots' ) );
+		add_action( 'woocommerce_order_status_cancelled', array( __CLASS__, 'sync_slots' ) );
+		add_action( 'woocommerce_order_refunded', array( __CLASS__, 'sync_slots' ) );
+		add_action( 'owlm_entry_deleted', array( __CLASS__, 'entry_deleted' ) );
+	}
+
+	/**
+	 * Hur många platser en orderrad ska tappa efter återbetalning.
+	 * Hel återbetalning eller makulering tar alla, annars räknas återbetalade
+	 * antal eller återbetalt belopp om till hela platser.
+	 */
+	public static function slots_to_remove( $qty, $full, $qty_refunded, $amount_refunded, $unit_price ) {
+		$qty = (int) $qty;
+		if ( $full ) {
+			return $qty;
+		}
+		$by_amount = $unit_price > 0 ? (int) floor( (float) $amount_refunded / (float) $unit_price + 0.001 ) : 0;
+		return min( $qty, max( abs( (int) $qty_refunded ), $by_amount ) );
+	}
+
+	/**
+	 * Tar bort betalda platser från anmälan när en betald order återbetalas eller makuleras.
+	 * Kommer ihåg vad som redan är borttaget, så att den tål att köras flera gånger.
+	 */
+	public static function sync_slots( $order_id ) {
+		$order = wc_get_order( $order_id );
+		if ( ! $order || ! $order->get_meta( '_owlm_applied' ) ) {
+			return;
+		}
+		$removed = (array) $order->get_meta( '_owlm_slots_removed' );
+		$full    = in_array( $order->get_status(), array( 'refunded', 'cancelled' ), true );
+		// Återbetalt antal och belopp per orderrad. Hämtas här i stället för med
+		// get_qty_refunded_for_item(), som bygger på en sökning med limit -1.
+		$r_qty = array();
+		$r_sum = array();
+		foreach ( wc_get_orders( array( 'type' => 'shop_order_refund', 'parent' => $order->get_id(), 'limit' => 500 ) ) as $refund ) {
+			foreach ( $refund->get_items() as $ri ) {
+				$orig           = (int) $ri->get_meta( '_refunded_item_id' );
+				$r_qty[ $orig ] = ( $r_qty[ $orig ] ?? 0 ) + abs( (int) $ri->get_quantity() );
+				$r_sum[ $orig ] = ( $r_sum[ $orig ] ?? 0 ) + abs( (float) $ri->get_total() );
+			}
+		}
+		$notes   = array();
+		foreach ( $order->get_items() as $line_id => $line ) {
+			$entry_id = (int) $line->get_meta( '_owlm_entry_id' );
+			if ( ! $entry_id ) {
+				continue;
+			}
+			$qty  = (int) $line->get_quantity();
+			$unit = $qty > 0 ? (float) $line->get_subtotal() / $qty : 0.0;
+			$want = self::slots_to_remove( $qty, $full, $r_qty[ $line_id ] ?? 0, $r_sum[ $line_id ] ?? 0, $unit );
+			$have = (int) ( $removed[ $line_id ] ?? 0 );
+			if ( $want === $have ) {
+				continue;
+			}
+			OWLM_Registrations::add_paid_slots( $entry_id, $have - $want );
+			$removed[ $line_id ] = $want;
+			$n                   = abs( $want - $have );
+			$notes[]             = sprintf( '%d %s %s', $n, 1 === $n ? 'betald plats' : 'betalda platser', $want > $have ? ( 1 === $n ? 'borttagen' : 'borttagna' ) . ' från anmälan efter återbetalning' : 'tillbaka på anmälan' );
+		}
+		if ( $notes ) {
+			$order->update_meta_data( '_owlm_slots_removed', $removed );
+			$order->add_order_note( 'Owl Manager: ' . implode( ', ', $notes ) . '.' );
+			$order->save();
+		}
+	}
+
+	/**
+	 * När en anmälan tas bort makuleras obetalda ordrar och fakturor för den,
+	 * så att de inte ligger kvar som obetalda och utlöser påminnelser.
+	 */
+	public static function entry_deleted( $entry ) {
+		if ( ! self::active() || ! $entry ) {
+			return;
+		}
+		foreach ( wc_get_orders( array( 'limit' => 2000, 'status' => array( 'pending', 'on-hold' ) ) ) as $order ) {
+			if ( ! $order instanceof WC_Order ) {
+				continue;
+			}
+			$mine   = false;
+			$others = false;
+			foreach ( $order->get_items() as $line ) {
+				$eid = (int) $line->get_meta( '_owlm_entry_id' );
+				if ( $eid === (int) $entry->id ) {
+					$mine = true;
+				} elseif ( $eid && OWLM_Registrations::get_entry_by_id( $eid ) ) {
+					$others = true;
+				}
+			}
+			if ( ! $mine ) {
+				continue;
+			}
+			if ( $others ) {
+				$order->add_order_note( sprintf( 'Owl Manager: anmälan från %s är borttagen. Ordern gäller också andra anmälningar och är inte makulerad.', $entry->club ) );
+				continue;
+			}
+			$order->update_status( 'cancelled', sprintf( 'Owl Manager: anmälan från %s är borttagen, så den obetalda ordern är makulerad.', $entry->club ) );
+		}
 	}
 
 	public static function active() {

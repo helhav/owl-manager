@@ -79,15 +79,20 @@ class OWLM_Ledger {
 			wp_safe_redirect( $back );
 			exit;
 		}
-		list( $path, $sheets ) = self::build( $c );
+		list( $path, $sheets, $orders ) = self::build( $c );
 		$rows = $sheets[0]['rows'];
+		$per  = array();
+		foreach ( self::by_account( $orders ) as $name => $a ) {
+			$per[] = sprintf( '%s: %s kr in, %s kr avgift, %s kr netto', $name, number_format_i18n( $a['amount'] - $a['refunded'], 2 ), number_format_i18n( $a['fee'], 2 ), number_format_i18n( $a['net'], 2 ) );
+		}
 		$body = sprintf(
-			"Hej!\n\nHär kommer verifikatet för %s.\n\nIntäkt: %s kr\nAvgift till Stripe: %s kr\nNetto till bankkontot: %s kr\nBetalda lyftarplatser: %s\n\nAlla betalningar och avstämningen per förening finns i bifogad Excel-fil.\n\nHälsningar\n%s",
+			"Hej!\n\nHär kommer verifikatet för %s.\n\nIntäkt: %s kr\nAvgift till Stripe: %s kr\nNetto: %s kr\nBetalda lyftarplatser: %s\n\nPer konto:\n%s\n\nAlla betalningar och avstämningen per förening finns i bifogad Excel-fil.\n\nHälsningar\n%s",
 			$c['title'],
 			number_format_i18n( (float) $rows[10][1], 2 ),
 			number_format_i18n( abs( (float) $rows[12][1] ), 2 ),
 			number_format_i18n( (float) $rows[13][1], 2 ),
 			(int) $rows[14][1],
+			$per ? implode( "\n", $per ) : 'Inga betalningar',
 			wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES )
 		);
 		$reply = sanitize_email( (string) get_option( 'admin_email' ) );
@@ -115,12 +120,13 @@ class OWLM_Ledger {
 			$counts[ (int) $l->entry_id ] = ( $counts[ (int) $l->entry_id ] ?? 0 ) + 1;
 		}
 		$org    = wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
-		$sheets = self::sheets( $c, self::orders( $id, $entries ), $entries, $counts, $org, wp_date( 'Y-m-d' ) );
+		$orders = self::orders( $id, $entries );
+		$sheets = self::sheets( $c, $orders, $entries, $counts, $org, wp_date( 'Y-m-d' ) );
 		$dir    = trailingslashit( get_temp_dir() ) . 'owlm-' . wp_generate_password( 12, false );
 		wp_mkdir_p( $dir );
 		$path = $dir . '/' . sanitize_file_name( 'Verifikat-' . $c['title'] . '.xlsx' );
 		OWLM_Xlsx::write_book( $path, $sheets );
-		return array( $path, $sheets );
+		return array( $path, $sheets, $orders );
 	}
 
 	public static function url( $competition_id ) {
@@ -159,7 +165,9 @@ class OWLM_Ledger {
 			if ( ! $qty ) {
 				continue;
 			}
-			$share = $all > 0 ? $mine / $all : 1.0;
+			$share    = $all > 0 ? $mine / $all : 1.0;
+			$invoiced = (float) $order->get_total();
+			$received = '' !== (string) $order->get_meta( '_owlm_pg_paid_amount' ) ? (float) $order->get_meta( '_owlm_pg_paid_amount' ) : $invoiced;
 			$paid  = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
 			$club  = isset( $entries[ $entry ] ) ? $entries[ $entry ]->club : trim( $order->get_billing_company() . ' ' . $order->get_formatted_billing_full_name() );
 			$out[] = array(
@@ -168,13 +176,65 @@ class OWLM_Ledger {
 				'club'     => (string) $club,
 				'entry'    => $entry,
 				'qty'      => $qty,
-				'amount'   => round( (float) $order->get_total() * $share, 2 ),
+				'amount'   => round( $received * $share, 2 ),
+				'invoiced' => round( $invoiced * $share, 2 ),
 				'refunded' => round( (float) $order->get_total_refunded() * $share, 2 ),
 				'fee'      => round( (float) ( $order->get_meta( '_wcpay_transaction_fee' ) ?: ( $order->get_meta( '_stripe_fee' ) ?: $order->get_meta( '_owlm_stripe_fee' ) ) ) * $share, 2 ),
-				'method'   => 'owlm_plusgiro' === $order->get_payment_method() ? 'Plusgiro' : (string) $order->get_payment_method_title(),
+				'method'   => self::method( $order->get_payment_method(), (string) $order->get_payment_method_title() ),
+				'account'  => self::account( $order->get_payment_method() ),
 				'status'   => function_exists( 'wc_get_order_status_name' ) ? wc_get_order_status_name( $order->get_status() ) : $order->get_status(),
 			);
 		}
+		return $out;
+	}
+
+	/** Vilket konto pengarna hamnar på, så att Erling kan stämma av varje konto för sig. */
+	public static function account( $gateway ) {
+		$gateway = (string) $gateway;
+		if ( 'owlm_plusgiro' === $gateway ) {
+			return 'Plusgiro (Nordea)';
+		}
+		if ( 0 === strpos( $gateway, 'woocommerce_payments' ) ) {
+			return 'WooPayments (Stripe)';
+		}
+		if ( 0 === strpos( $gateway, 'stripe' ) || 0 === strpos( $gateway, 'owlm_invoice' ) || 0 === strpos( $gateway, 'owlm_swish' ) ) {
+			return 'Stripe (förbundets konto)';
+		}
+		return '' === $gateway ? 'Okänt' : $gateway;
+	}
+
+	/** Betalsättet i klartext. */
+	public static function method( $gateway, $title ) {
+		$map = array(
+			'owlm_plusgiro' => 'Faktura, plusgiro',
+			'owlm_invoice'  => 'Faktura via Stripe',
+			'owlm_swish'    => 'Swish via Stripe',
+		);
+		if ( isset( $map[ $gateway ] ) ) {
+			return $map[ $gateway ];
+		}
+		return '' !== trim( (string) $title ) ? (string) $title : (string) $gateway;
+	}
+
+	/**
+	 * Summor per konto.
+	 *
+	 * @return array konto => array( amount, refunded, fee, net, count )
+	 */
+	public static function by_account( array $orders ) {
+		$out = array();
+		foreach ( $orders as $o ) {
+			$k = $o['account'] ?? 'Okänt';
+			if ( ! isset( $out[ $k ] ) ) {
+				$out[ $k ] = array( 'amount' => 0.0, 'refunded' => 0.0, 'fee' => 0.0, 'net' => 0.0, 'count' => 0 );
+			}
+			$out[ $k ]['amount']   += $o['amount'];
+			$out[ $k ]['refunded'] += $o['refunded'];
+			$out[ $k ]['fee']      += $o['fee'];
+			$out[ $k ]['net']      += $o['amount'] - $o['refunded'] - $o['fee'];
+			++$out[ $k ]['count'];
+		}
+		ksort( $out );
 		return $out;
 	}
 
@@ -207,26 +267,41 @@ class OWLM_Ledger {
 		$rows[] = array( 'Tävlingsdatum', $c['date'] );
 		$rows[] = array( 'Period', $first ? $first . ' – ' . $last : 'Inga betalningar' );
 		$rows[] = array( 'Pris per lyftare', (float) $c['price'] );
-		$rows[] = array( 'Betalsätt', 'Kort, Apple Pay och Google Pay via WooPayments (Stripe)' );
+		$accounts = self::by_account( $orders );
+		$rows[]   = array( 'Konton', $accounts ? implode( ', ', array_keys( $accounts ) ) : 'Inga betalningar' );
 		$rows[] = array( 'Skapat', $today );
 		$rows[] = array();
 		$rows[] = array( 'Sammanställning', 'Belopp (kr)' );
-		$rows[] = array( 'Intäkt anmälningsavgifter', round( $sum['amount'], 2 ) );
+		$rows[] = array( 'Intäkt anmälningsavgifter (inbetalt)', round( $sum['amount'], 2 ) );
 		$rows[] = array( 'Återbetalt', self::neg( $sum['refunded'] ) );
 		$rows[] = array( 'Avgift betalväxel (Stripe)', self::neg( $sum['fee'] ) );
-		$rows[] = array( 'Netto till bankkontot', round( $net, 2 ) );
+		$rows[] = array( 'Netto totalt', round( $net, 2 ) );
 		$rows[] = array( 'Antal betalda lyftarplatser', $sum['qty'] );
 		$rows[] = array( 'Antal betalningar', count( $orders ) );
 		$rows[] = array();
-		$rows[] = array( 'Underskrift', '' );
 		$bold   = array( 0, 9, 13 );
+		$bold[] = count( $rows );
+		$rows[] = array( 'Per konto', 'Intäkt', 'Återbetalt', 'Avgift', 'Netto', 'Betalningar' );
+		foreach ( $accounts as $name => $a ) {
+			$rows[] = array( $name, round( $a['amount'], 2 ), self::neg( $a['refunded'] ), self::neg( $a['fee'] ), round( $a['net'], 2 ), $a['count'] );
+		}
+		$diff = array_filter( $orders, static fn( $o ) => isset( $o['invoiced'] ) && abs( $o['invoiced'] - $o['amount'] ) >= 0.005 );
+		if ( $diff ) {
+			$rows[] = array();
+			$rows[] = array( 'OBS', sprintf( '%d %s inte samma belopp som fakturan. Se kolumnen Fakturerat på bladet Betalningar.', count( $diff ), 1 === count( $diff ) ? 'betalning har' : 'betalningar har' ) );
+		}
+		$rows[] = array();
+		$rows[] = array( 'Underskrift', '' );
 
 		$list   = array();
-		$list[] = array( 'Datum', 'Order', 'Förening', 'Lyftare', 'Belopp', 'Återbetalt', 'Avgift', 'Netto', 'Betalsätt', 'Status' );
+		$list[] = array( 'Datum', 'Order', 'Förening', 'Lyftare', 'Inbetalt', 'Återbetalt', 'Avgift', 'Netto', 'Betalsätt', 'Status', 'Konto', 'Fakturerat' );
+		$inv    = 0.0;
 		foreach ( $orders as $o ) {
-			$list[] = array( $o['date'], $o['number'], $o['club'], $o['qty'], $o['amount'], self::neg( $o['refunded'] ), self::neg( $o['fee'] ), round( $o['amount'] - $o['refunded'] - $o['fee'], 2 ), $o['method'], $o['status'] );
+			$billed = (float) ( $o['invoiced'] ?? $o['amount'] );
+			$inv   += $billed;
+			$list[] = array( $o['date'], $o['number'], $o['club'], $o['qty'], $o['amount'], self::neg( $o['refunded'] ), self::neg( $o['fee'] ), round( $o['amount'] - $o['refunded'] - $o['fee'], 2 ), $o['method'], $o['status'], (string) ( $o['account'] ?? '' ), $billed );
 		}
-		$list[] = array( 'Summa', '', '', $sum['qty'], round( $sum['amount'], 2 ), self::neg( $sum['refunded'] ), self::neg( $sum['fee'] ), round( $net, 2 ), '', '' );
+		$list[] = array( 'Summa', '', '', $sum['qty'], round( $sum['amount'], 2 ), self::neg( $sum['refunded'] ), self::neg( $sum['fee'] ), round( $net, 2 ), '', '', '', round( $inv, 2 ) );
 
 		$paid_by_entry = array();
 		foreach ( $orders as $o ) {
@@ -261,8 +336,8 @@ class OWLM_Ledger {
 		$clubs[] = array( 'Summa', '', $tot[0], $tot[1], $tot[2], round( $tot[3], 2 ), '' );
 
 		return array(
-			array( 'title' => 'Verifikat', 'rows' => $rows, 'bold' => $bold, 'widths' => array( 30, 50 ) ),
-			array( 'title' => 'Betalningar', 'rows' => $list, 'bold' => array( 0, count( $list ) - 1 ), 'widths' => array( 12, 9, 28, 9, 10, 11, 9, 10, 30, 12 ) ),
+			array( 'title' => 'Verifikat', 'rows' => $rows, 'bold' => $bold, 'widths' => array( 36, 14, 12, 10, 12, 12 ) ),
+			array( 'title' => 'Betalningar', 'rows' => $list, 'bold' => array( 0, count( $list ) - 1 ), 'widths' => array( 12, 9, 28, 9, 10, 11, 9, 10, 30, 12, 26, 11 ) ),
 			array( 'title' => 'Per förening', 'rows' => $clubs, 'bold' => array( 0, count( $clubs ) - 1 ), 'widths' => array( 28, 24, 15, 15, 10, 12, 10 ) ),
 		);
 	}

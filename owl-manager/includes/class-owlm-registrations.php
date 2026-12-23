@@ -137,7 +137,7 @@ class OWLM_Registrations {
 		global $wpdb;
 		$t = OWLM_Install::tables();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "UPDATE {$t['entries']} SET paid_slots = paid_slots + %d, updated_at = %s WHERE id = %d", $qty, current_time( 'mysql' ), $entry_id ) );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$t['entries']} SET paid_slots = GREATEST( 0, paid_slots + %d ), updated_at = %s WHERE id = %d", $qty, current_time( 'mysql' ), $entry_id ) );
 	}
 
 	/**

@@ -15,12 +15,20 @@ class OWLM_Account {
 
 	const ERROR_ARG      = 'owlm_fel';
 	const TAB_ARG        = 'owlm_flik';
+	const PAY_ARG        = 'owlm_betala';
+	const PAY_CRON       = 'owlm_pay_reminder_run';
+	const PAY_SENT       = 'owlm_pay_reminders';
+	const PAY_SINCE      = 'owlm_pay_reminders_since';
+	const PAY_MAX        = 3;    // Högst så många påminnelser per anmälan.
 	const LOGIN_LIMIT    = 10;   // Försök per IP och kvart.
 	const REGISTER_LIMIT = 5;    // Nya konton per IP och timme.
 
 	public static function init() {
 		add_action( 'template_redirect', array( __CLASS__, 'handle_post' ), 5 );
 		add_action( 'owlm_entry_saved', array( __CLASS__, 'send_confirmation' ), 10, 3 );
+		add_action( 'template_redirect', array( __CLASS__, 'handle_pay_link' ), 6 );
+		add_action( self::PAY_CRON, array( __CLASS__, 'run_pay_reminders' ) );
+		add_action( 'init', array( __CLASS__, 'schedule_pay_reminders' ) );
 		add_filter( 'wp_mail_from_name', array( __CLASS__, 'mail_from_name' ) );
 		add_filter( 'wp_mail_from', array( __CLASS__, 'mail_from' ) );
 	}
@@ -412,18 +420,170 @@ class OWLM_Account {
 		if ( ! $user || ! is_email( $user->user_email ) ) {
 			return;
 		}
-		$message = self::confirmation_text( $entry, $c, $lifters, OWLM_Frontend::form_url( $c['id'] ), wp_lostpassword_url() );
-		$to      = array( $user->user_email );
+		$pay     = self::payment_info( $entry, $c, count( $lifters ) );
+		$message = self::confirmation_text( $entry, $c, $lifters, OWLM_Frontend::form_url( $c['id'] ), wp_lostpassword_url(), $pay );
+		wp_mail( self::recipients( $entry, $user ), ( $pay['unpaid'] > 0 ? 'Anmälan sparad, inte betald än: ' : 'Anmälan sparad: ' ) . $c['title'], $message );
+	}
+
+	/** Kontot och kontaktpersonen, utan dubbletter. */
+	private static function recipients( $entry, $user ) {
+		$to = array( $user->user_email );
 		if ( ! empty( $entry->contact_email ) && is_email( $entry->contact_email ) && strtolower( $entry->contact_email ) !== strtolower( $user->user_email ) ) {
 			$to[] = $entry->contact_email;
 		}
-		wp_mail( $to, 'Anmälan sparad: ' . $c['title'], $message );
+		return $to;
+	}
+
+	/** Länk som lägger de obetalda platserna i kassan direkt. */
+	public static function pay_url( $entry ) {
+		return add_query_arg( self::PAY_ARG, (int) $entry->id, home_url( '/' ) );
+	}
+
+	/**
+	 * Vad som är obetalt på en anmälan.
+	 *
+	 * @return array unpaid (lyftare utan betald plats), amount (kr), pay_url, invoices (obetalda fakturor)
+	 */
+	public static function payment_info( $entry, array $c, $lifter_count ) {
+		$unpaid   = OWLM_Registrations::unpaid_count( $entry, $lifter_count );
+		$invoices = class_exists( 'OWLM_Invoice' ) ? ( OWLM_Invoice::pending_for_competition( (int) $c['id'] )[ (int) $entry->id ] ?? array() ) : array();
+		return array(
+			'unpaid'   => (float) $c['price'] > 0 ? $unpaid : 0,
+			'amount'   => $unpaid * (float) $c['price'],
+			'pay_url'  => self::pay_url( $entry ),
+			'invoices' => $invoices,
+		);
+	}
+
+	/** Raderna om betalning i mejlen. Publik så att den kan testas. */
+	public static function payment_lines( array $pay ) {
+		$lines = array();
+		if ( empty( $pay['unpaid'] ) ) {
+			return $lines;
+		}
+		$lines[] = sprintf( 'OBS: anmälan är inte betald än. %d %s saknar betald plats, %s kr.', $pay['unpaid'], 1 === (int) $pay['unpaid'] ? 'lyftare' : 'lyftare', number_format( (float) $pay['amount'], 0, ',', ' ' ) );
+		$billed = 0;
+		foreach ( (array) ( $pay['invoices'] ?? array() ) as $inv ) {
+			$billed += (int) ( $inv['qty'] ?? 0 );
+			$lines[] = sprintf( 'Faktura %s på %s kr, betala senast %s%s', $inv['number'], number_format( (float) $inv['amount'], 0, ',', ' ' ), $inv['due'], ! empty( $inv['overdue'] ) ? ' (förfallen)' : '' );
+			if ( ! empty( $inv['url'] ) ) {
+				$lines[] = $inv['url'];
+			}
+		}
+		if ( $billed < (int) $pay['unpaid'] ) {
+			$lines[] = 'Betala med kort, Apple Pay, Google Pay eller faktura här:';
+			$lines[] = $pay['pay_url'];
+		}
+		$lines[] = 'Har ni redan betalat kan ni bortse från det här.';
+		$lines[] = '';
+		return $lines;
+	}
+
+	/** Öppnar kassan med anmälans obetalda platser. */
+	public static function handle_pay_link() {
+		if ( empty( $_GET[ self::PAY_ARG ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+		$entry = OWLM_Registrations::get_entry_by_id( absint( $_GET[ self::PAY_ARG ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$c     = $entry ? OWLM_Competitions::get( $entry->competition_id ) : null;
+		if ( ! $entry || ! $c ) {
+			wp_safe_redirect( OWLM_Frontend::list_url() );
+			exit;
+		}
+		$form = OWLM_Frontend::form_url( $c['id'] );
+		if ( ! is_user_logged_in() || (int) $entry->user_id !== get_current_user_id() ) {
+			// Logga in på anmälningssidan och tryck Spara, så kommer kassan.
+			wp_safe_redirect( $form );
+			exit;
+		}
+		$due = max( 0, OWLM_Registrations::unpaid_count( $entry ) - OWLM_Invoice::pending_slots( $entry ) );
+		if ( $due > 0 && (float) $c['price'] > 0 && OWLM_WooCommerce::active() ) {
+			$url = OWLM_WooCommerce::checkout_for( $entry, $c, $due );
+			if ( $url ) {
+				wp_safe_redirect( $url );
+				exit;
+			}
+		}
+		wp_safe_redirect( $form );
+		exit;
+	}
+
+	/**
+	 * Om en anmälan ska få en betalningspåminnelse i dag. Ren funktion.
+	 *
+	 * @param string $today Y-m-d.
+	 * @param string $saved Y-m-d eller Y-m-d H:i:s då anmälan senast sparades.
+	 * @param string $since Y-m-d H:i:s då påminnelserna slogs på. Äldre anmälningar påminns aldrig.
+	 * @param int    $count Antal påminnelser som redan skickats.
+	 * @param string $last  Y-m-d för senaste påminnelsen, eller tom.
+	 */
+	public static function pay_reminder_due( $today, $saved, $since, $count, $last ) {
+		if ( '' === (string) $since || (string) $saved < (string) $since || (int) $count >= self::PAY_MAX ) {
+			return false;
+		}
+		$days = static fn( $a, $b ) => (int) floor( ( strtotime( substr( (string) $a, 0, 10 ) . ' 12:00:00 UTC' ) - strtotime( substr( (string) $b, 0, 10 ) . ' 12:00:00 UTC' ) ) / 86400 );
+		if ( $days( $today, $saved ) < 2 ) {
+			return false;
+		}
+		return '' === (string) $last || $days( $today, $last ) >= 7;
+	}
+
+	public static function schedule_pay_reminders() {
+		if ( ! get_option( self::PAY_SINCE ) ) {
+			// Från och med i dag. Anmälningar sparade före den här versionen påminns aldrig.
+			update_option( self::PAY_SINCE, current_time( 'mysql' ), false );
+		}
+		if ( ! wp_next_scheduled( self::PAY_CRON ) ) {
+			$first = strtotime( wp_date( 'Y-m-d' ) . ' 09:00:00 ' . wp_timezone_string() );
+			wp_schedule_event( $first < time() ? $first + DAY_IN_SECONDS : $first, 'daily', self::PAY_CRON );
+		}
+	}
+
+	/**
+	 * Påminner föreningar som har obetalda lyftare i en öppen tävling: första gången två dagar
+	 * efter att anmälan sparades, sedan en gång i veckan, högst tre gånger.
+	 * Inte för tävlingar som är dolda, stängda, testtävlingar eller där sista anmälningsdag passerat.
+	 */
+	public static function run_pay_reminders() {
+		$since = (string) get_option( self::PAY_SINCE, '' );
+		$sent  = get_option( self::PAY_SENT, array() );
+		$sent  = is_array( $sent ) ? $sent : array();
+		$today = wp_date( 'Y-m-d' );
+		foreach ( OWLM_Competitions::visible() as $c ) {
+			if ( ! OWLM_Competitions::is_open( $c ) || ! empty( $c['test'] ) || (float) $c['price'] <= 0 || ( '' !== $c['deadline'] && $c['deadline'] < $today ) ) {
+				continue;
+			}
+			foreach ( OWLM_Registrations::entries_for_competition( $c['id'] ) as $entry ) {
+				$user = (int) $entry->user_id ? get_userdata( (int) $entry->user_id ) : null;
+				// Arrangörens egna anmälningar och testanmälningar påminns inte.
+				if ( ! $user || ! is_email( $user->user_email ) || user_can( $user, OWLM_Export::capability() ) ) {
+					continue;
+				}
+				$log = $sent[ (int) $entry->id ] ?? array( 'n' => 0, 'last' => '' );
+				if ( ! self::pay_reminder_due( $today, (string) $entry->updated_at, $since, $log['n'], $log['last'] ) ) {
+					continue;
+				}
+				$lifters = array_map( static fn( $l ) => (array) $l, OWLM_Registrations::get_lifters( $entry->id ) );
+				$pay     = self::payment_info( $entry, $c, count( $lifters ) );
+				if ( $pay['unpaid'] < 1 ) {
+					continue;
+				}
+				$lines   = array( 'Hej!', '', sprintf( 'Det här är en påminnelse om anmälan från %s till %s.', $entry->club, $c['title'] ), '' );
+				$lines   = array_merge( $lines, self::payment_lines( $pay ) );
+				$lines[] = 'Lyftare utan betald plats kan strykas när anmälan stänger.' . ( '' !== $c['deadline'] ? ' Sista anmälningsdag är ' . $c['deadline'] . '.' : '' );
+				$lines[] = '';
+				$lines[] = 'Se anmälan: ' . OWLM_Frontend::form_url( $c['id'] );
+				wp_mail( self::recipients( $entry, $user ), 'Påminnelse: anmälan till ' . $c['title'] . ' är inte betald', implode( "\n", $lines ) );
+				$sent[ (int) $entry->id ] = array( 'n' => $log['n'] + 1, 'last' => $today );
+			}
+		}
+		update_option( self::PAY_SENT, $sent, false );
 	}
 
 	/**
 	 * Mejltexten, separat så att den går att testa.
 	 */
-	public static function confirmation_text( $entry, array $c, array $lifters, $edit_url, $lost_url ) {
+	public static function confirmation_text( $entry, array $c, array $lifters, $edit_url, $lost_url, array $pay = array() ) {
 		$lines   = array();
 		$lines[] = 'Hej!';
 		$lines[] = '';
@@ -446,6 +606,7 @@ class OWLM_Account {
 			$lines[] = '- ' . $row;
 		}
 		$lines[] = '';
+		$lines   = array_merge( $lines, self::payment_lines( $pay ) );
 		$lines[] = 'Du kan se och ändra anmälan så länge tävlingen är öppen för ändringar:';
 		$lines[] = $edit_url;
 		$lines[] = '';

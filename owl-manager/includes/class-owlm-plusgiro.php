@@ -202,9 +202,12 @@ class OWLM_Plusgiro {
 					if ( ! isset( $orders[ $ref ] ) ) {
 						$r['state'] = 'unknown';
 						$r['note']  = 'Fakturan ' . self::reference( $ref ) . ' finns inte';
+					} elseif ( ! empty( $orders[ $ref ]['void'] ) ) {
+						$r['state'] = 'void';
+						$r['note']  = sprintf( 'Fakturan är makulerad. Betala tillbaka %s kr till betalaren.', self::kr( $r['amount'] ) );
 					} elseif ( $orders[ $ref ]['paid'] ) {
 						$r['state'] = 'paid';
-						$r['note']  = 'Fakturan är redan betald';
+						$r['note']  = sprintf( 'Fakturan är redan betald. Dubbel betalning, betala tillbaka %s kr.', self::kr( $r['amount'] ) );
 					} elseif ( abs( $orders[ $ref ]['total'] - $r['amount'] ) < 0.005 ) {
 						$r['state']  = 'match';
 						$r['select'] = true;
@@ -212,6 +215,9 @@ class OWLM_Plusgiro {
 					} else {
 						$r['state'] = 'amount';
 						$r['note']  = sprintf( 'Fakturan är på %s kr', self::kr( $orders[ $ref ]['total'] ) );
+						if ( $r['amount'] > $orders[ $ref ]['total'] ) {
+							$r['note'] .= sprintf( '. %s kr för mycket, ska betalas tillbaka.', self::kr( $r['amount'] - $orders[ $ref ]['total'] ) );
+						}
 					}
 				} else {
 					$r['state'] = 'none';
@@ -285,6 +291,7 @@ class OWLM_Plusgiro {
 				'id'    => $o->get_id(),
 				'total' => (float) $o->get_total(),
 				'paid'  => $o->is_paid() || in_array( $o->get_status(), array( 'cancelled', 'refunded', 'failed' ), true ),
+				'void'  => in_array( $o->get_status(), array( 'cancelled', 'refunded', 'failed' ), true ),
 			);
 		}
 		return $out;
@@ -375,6 +382,7 @@ class OWLM_Plusgiro {
 		$s       = self::settings();
 		$payee   = trim( (string) ( $s['payee'] ?? '' ) ) ?: get_bloginfo( 'name' );
 		$account = trim( (string) ( $s['account'] ?? '' ) );
+		$orgnr   = trim( (string) ( $s['orgnr'] ?? '' ) );
 		$ref     = (string) $order->get_meta( '_owlm_pg_ref' );
 		$due     = (string) $order->get_meta( '_owlm_invoice_due' );
 		$created = $order->get_date_created() ? $order->get_date_created()->date_i18n( 'Y-m-d' ) : '';
@@ -448,7 +456,7 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 	</div>
 	<?php if ( $paid ) : ?><div class="paid">Betald. Tack!</div><?php endif; ?>
 	<div class="parties">
-		<div><h2>Från</h2><?php echo esc_html( $payee ); ?><br><?php echo esc_html( $admin ); ?></div>
+		<div><h2>Från</h2><?php echo esc_html( $payee ); ?><?php echo $orgnr ? '<br>Org.nr ' . esc_html( $orgnr ) : ''; ?><br><?php echo esc_html( $admin ); ?></div>
 		<div><h2>Till</h2><?php echo esc_html( $club ); ?><?php echo $who && $who !== $club ? '<br>' . esc_html( $who ) : ''; ?><br><?php echo esc_html( $email ); ?></div>
 	</div>
 	<table>
@@ -569,7 +577,8 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 		set_transient( self::rows_key(), $rows, DAY_IN_SECONDS );
 		$dates = array_column( $rows, 'date' );
 		$auto  = self::auto_settle( $rows );
-		$left  = count( array_filter( self::classify( $rows, self::invoice_orders(), self::done() ), static fn( $r ) => in_array( $r['state'], array( 'amount', 'guess', 'unknown', 'none' ), true ) ) );
+		$left  = count( array_filter( self::classify( $rows, self::invoice_orders(), self::done() ), static fn( $r ) => in_array( $r['state'], array( 'amount', 'guess', 'unknown', 'none', 'paid', 'void' ), true ) ) );
+		$back  = count( array_filter( self::classify( $rows, self::invoice_orders(), self::done() ), static fn( $r ) => in_array( $r['state'], array( 'paid', 'void' ), true ) ) );
 		self::back(
 			'success',
 			sprintf(
@@ -578,7 +587,7 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 				min( $dates ),
 				max( $dates ),
 				0 === $auto ? 'Inga fakturor kunde prickas av automatiskt.' : ( 1 === $auto ? 'En faktura stämde och är markerad som betald.' : $auto . ' fakturor stämde och är markerade som betalda.' ),
-				$left ? ( 1 === $left ? 'En rad behöver granskas.' : $left . ' rader behöver granskas.' ) : 'Inget mer att granska.'
+				( $left ? ( 1 === $left ? 'En rad behöver granskas.' : $left . ' rader behöver granskas.' ) : 'Inget mer att granska.' ) . ( $back ? ( 1 === $back ? ' OBS: en betalning ska betalas tillbaka.' : sprintf( ' OBS: %d betalningar ska betalas tillbaka.', $back ) ) : '' )
 			)
 		);
 	}
@@ -693,10 +702,10 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 
 	/** Rullgardin för att koppla en rad till en annan obetald faktura. */
 	private static function link_select( array $r, array $cands ) {
-		if ( ! in_array( $r['state'], array( 'amount', 'guess', 'none', 'unknown', 'paid' ), true ) || ! $cands ) {
+		if ( ! in_array( $r['state'], array( 'amount', 'guess', 'none', 'unknown', 'paid', 'void' ), true ) || ! $cands ) {
 			return '';
 		}
-		$suggest = 'guess' === $r['state'] ? $r['order'] : ( in_array( $r['state'], array( 'none', 'unknown', 'paid' ), true ) ? self::suggest( $r['payer'], $r['amount'], $cands ) : '' );
+		$suggest = 'guess' === $r['state'] ? $r['order'] : ( in_array( $r['state'], array( 'none', 'unknown', 'paid', 'void' ), true ) ? self::suggest( $r['payer'], $r['amount'], $cands ) : '' );
 		$opts    = '<option value="">' . ( 'amount' === $r['state'] ? 'Behåll ' . esc_html( self::reference( $r['order'] ) ) : 'Välj faktura …' ) . '</option>';
 		foreach ( $cands as $n => $c ) {
 			$opts .= sprintf(
@@ -722,7 +731,8 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 			'match'   => array( 'Stämmer', '#00a32a' ),
 			'amount'  => array( 'Fel belopp', '#dba617' ),
 			'guess'   => array( 'Förslag', '#dba617' ),
-			'paid'    => array( 'Redan betald', '#646970' ),
+			'paid'    => array( 'Betald två gånger', '#d63638' ),
+			'void'    => array( 'Makulerad faktura', '#d63638' ),
 			'unknown' => array( 'Okänt nummer', '#d63638' ),
 			'none'    => array( 'Ingen faktura', '#646970' ),
 			'done'    => array( 'Betald', '#00a32a' ),
@@ -795,7 +805,7 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 			}
 			echo ' ';
 			submit_button( 'Töm listan', 'link', 'clear', false, array( 'onclick' => "return confirm('Tömma listan? Det du har godkänt och tagit bort är sparat.')" ) );
-			echo '</p><p class="description">Har föreningen skrivit fel eller inget fakturanummer väljer du rätt faktura i rullgardinen och kryssar i raden. Ett förslag med samma belopp och liknande föreningsnamn är förvalt, men aldrig förkryssat. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort. De visas inte igen, inte heller när du laddar upp en ny fil. Ångra under Visa alla.</p></form>';
+			echo '</p><p class="description">Har föreningen skrivit fel eller inget fakturanummer väljer du rätt faktura i rullgardinen och kryssar i raden. Ett förslag med samma belopp och liknande föreningsnamn är förvalt, men aldrig förkryssat. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort. De visas inte igen, inte heller när du laddar upp en ny fil. Ångra under Visa alla.</p><p class="description"><strong>Betald två gånger</strong> och <strong>Makulerad faktura</strong> är pengar som ska tillbaka till betalaren. Gör återbetalningen i banken och ta sedan bort raden från listan./p></form>';
 		}
 
 		$open = array();

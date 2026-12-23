@@ -240,6 +240,18 @@ check( str_contains( $mail, 'Spårvägens TLK till Allsvenska serien omgång 1' 
 check( str_contains( $mail, 'Anmälda lyftare (2)' ) && str_contains( $mail, '- Anna Berg, 63 kg, ryck 60 / stöt 75' ) && str_contains( $mail, '- Bo Ek' ), 'lyftarna listas' );
 check( str_contains( $mail, '?owlm_tavling=748' ) && str_contains( $mail, 'lostpassword' ), 'länk för att ändra och glömt lösenord' );
 check( isset( OWLM_Account::messages()['exists'] ), 'felkoder har text' );
+check( ! str_contains( $mail, 'inte betald' ), 'betald anmälan nämner inte betalning' );
+$pay  = array( 'unpaid' => 2, 'amount' => 500.0, 'pay_url' => 'https://exempel.se/?owlm_betala=5', 'invoices' => array() );
+$mail = OWLM_Account::confirmation_text( (object) array( 'club' => 'Testklubben' ), array( 'title' => 'Omg 1', 'date' => '', 'site' => '' ), array(), 'u', 'l', $pay );
+check( str_contains( $mail, 'inte betald än' ) && str_contains( $mail, '500 kr' ) && str_contains( $mail, 'owlm_betala=5' ), 'obetald anmälan: belopp och betallänk i mejlet' );
+$pay['invoices'] = array( array( 'number' => 'ANM-12', 'amount' => 500.0, 'due' => '2027-01-04', 'url' => 'https://exempel.se/faktura', 'overdue' => false, 'qty' => 2 ) );
+$lines = implode( "\n", OWLM_Account::payment_lines( $pay ) );
+check( str_contains( $lines, 'ANM-12' ) && ! str_contains( $lines, 'owlm_betala' ), 'fakturerade platser ger fakturalänk i stället för betallänk' );
+check( OWLM_Account::pay_reminder_due( '2026-12-27', '2026-12-24', '2026-12-23', 0, '' ), 'påminnelse två dagar efter anmälan' );
+check( ! OWLM_Account::pay_reminder_due( '2026-12-25', '2026-12-24', '2026-12-23', 0, '' ), 'ingen påminnelse samma vecka som anmälan sparades' );
+check( ! OWLM_Account::pay_reminder_due( '2026-12-30', '2026-12-20', '2026-12-23', 0, '' ), 'gamla anmälningar påminns aldrig' );
+check( ! OWLM_Account::pay_reminder_due( '2027-01-01', '2026-12-24', '2026-12-23', 1, '2026-12-27' ) && OWLM_Account::pay_reminder_due( '2027-01-03', '2026-12-24', '2026-12-23', 1, '2026-12-27' ), 'sedan en gång i veckan' );
+check( ! OWLM_Account::pay_reminder_due( '2027-02-01', '2026-12-24', '2026-12-23', 3, '2027-01-10' ), 'högst tre påminnelser' );
 
 echo "Föreningslista\n";
 $by = OWLM_Data::clubs_by_district();
@@ -408,7 +420,7 @@ $lo = array(
 );
 $le = array( 13 => (object) array( 'id' => 13, 'club' => 'Spårvägens TLK', 'contact_name' => 'Kalle', 'paid_slots' => 2 ), 14 => (object) array( 'id' => 14, 'club' => 'Nordic AK', 'contact_name' => '', 'paid_slots' => 0 ) );
 $ls = OWLM_Ledger::sheets( $lc, $lo, $le, array( 13 => 3, 14 => 1 ), 'Stockholms TF', '2026-12-19' );
-check( array( 'Netto till bankkontot', 484.75 ) === $ls[0]['rows'][13], 'netto = belopp minus återbetalt minus avgift' );
+check( array( 'Netto totalt', 484.75 ) === $ls[0]['rows'][13], 'netto = belopp minus återbetalt minus avgift' );
 check( array( 'Period', '2026-12-19 – 2026-12-20' ) === $ls[0]['rows'][4], 'period från första till sista betalning' );
 $last = end( $ls[1]['rows'] );
 check( 3 === $last[3] && 750.0 === $last[4] && 484.75 === $last[7], 'summarad i betalningslistan' );
@@ -419,6 +431,23 @@ check( '0' === (string) $ls1[0]['rows'][11][1] && '0' === var_export( $ls1[0]['r
 unset( $le[14] );
 $ls2 = OWLM_Ledger::sheets( $lc, $lo, $le, array( 13 => 3 ), 'Stockholms TF', '2026-12-19' );
 check( 'Borttagen anmälan: Nordic AK' === $ls2[2]['rows'][2][0], 'betalning till borttagen anmälan syns per förening' );
+$lo3 = array(
+	array( 'number' => '900', 'date' => '2026-12-22', 'club' => 'Testklubben', 'entry' => 13, 'qty' => 3, 'amount' => 500.0, 'invoiced' => 750.0, 'refunded' => 0.0, 'fee' => 0.0, 'method' => 'Faktura, plusgiro', 'status' => 'Slutförd', 'account' => 'Plusgiro (Nordea)' ),
+	array( 'number' => '901', 'date' => '2026-12-22', 'club' => 'Testklubben', 'entry' => 13, 'qty' => 1, 'amount' => 250.0, 'invoiced' => 250.0, 'refunded' => 0.0, 'fee' => 4.0, 'method' => 'Kort', 'status' => 'Slutförd', 'account' => 'Stripe (förbundets konto)' ),
+);
+$ls3  = OWLM_Ledger::sheets( $lc, $lo3, $le, array( 13 => 4 ), 'Stockholms TF', '2026-12-23' );
+$flat = array_map( static fn( $r ) => implode( '|', $r ), $ls3[0]['rows'] );
+check( 750.0 === $ls3[0]['rows'][10][1], 'intäkten är det inbetalda, inte det fakturerade' );
+check( in_array( 'Plusgiro (Nordea)|500|0|0|500|1', $flat, true ) && in_array( 'Stripe (förbundets konto)|250|0|-4|246|1', $flat, true ), 'summor per konto' );
+check( (bool) array_filter( $flat, static fn( $r ) => str_contains( $r, 'inte samma belopp som fakturan' ) ), 'avvikande belopp flaggas' );
+check( 750.0 === $ls3[1]['rows'][1][11], 'fakturerat belopp i betalningslistan' );
+check( 'Plusgiro (Nordea)' === OWLM_Ledger::account( 'owlm_plusgiro' ) && 'Stripe (förbundets konto)' === OWLM_Ledger::account( 'stripe' ) && 'WooPayments (Stripe)' === OWLM_Ledger::account( 'woocommerce_payments' ), 'betalsätt till konto' );
+
+echo "\nÅterbetalning tar bort platser\n";
+check( 3 === OWLM_WooCommerce::slots_to_remove( 3, true, 0, 0, 250 ), 'hel återbetalning tar alla platser' );
+check( 1 === OWLM_WooCommerce::slots_to_remove( 3, false, -1, 250, 250 ), 'återbetalt antal' );
+check( 2 === OWLM_WooCommerce::slots_to_remove( 3, false, 0, 500, 250 ), 'återbetalt belopp räknas om till platser' );
+check( 0 === OWLM_WooCommerce::slots_to_remove( 3, false, 0, 100, 250 ), 'del av en plats tar inte bort någon' );
 
 echo "\nTävlingar i Anmälda\n";
 $mk = static function ( $id, $title, $date, $status, $pub = true ) {
@@ -496,6 +525,19 @@ $orders = array(
 );
 $st = array_column( OWLM_Plusgiro::classify( $rows, $orders, array() ), 'state' );
 check( array( 'match', 'amount', 'guess', 'none', 'out', 'paid', 'unknown' ) === $st, 'stämmer, fel belopp, förslag, okänd, utbetalning, redan betald, okänt nummer' );
+$vo = array( '950' => array( 'id' => 950, 'total' => 300.0, 'paid' => true, 'void' => true ), '951' => array( 'id' => 951, 'total' => 300.0, 'paid' => true, 'void' => false ), '952' => array( 'id' => 952, 'total' => 300.0, 'paid' => false ) );
+$vr = OWLM_Plusgiro::classify(
+	array(
+		array( 'key' => 'v1', 'date' => '2026-12-22', 'amount' => 300.0, 'payer' => 'A', 'message' => 'ANM-950' ),
+		array( 'key' => 'v2', 'date' => '2026-12-22', 'amount' => 300.0, 'payer' => 'B', 'message' => 'ANM-951' ),
+		array( 'key' => 'v3', 'date' => '2026-12-22', 'amount' => 400.0, 'payer' => 'C', 'message' => 'ANM-952' ),
+	),
+	$vo,
+	array()
+);
+check( 'void' === $vr[0]['state'] && str_contains( $vr[0]['note'], 'tillbaka' ), 'betalning av makulerad faktura ska betalas tillbaka' );
+check( 'paid' === $vr[1]['state'] && str_contains( $vr[1]['note'], 'Dubbel betalning' ), 'dubbel betalning flaggas' );
+check( 'amount' === $vr[2]['state'] && str_contains( $vr[2]['note'], '100 kr för mycket' ), 'överbetalning flaggas' );
 $cl = OWLM_Plusgiro::classify( $rows, $orders, array() );
 check( $cl[0]['select'] && ! $cl[1]['select'] && ! $cl[2]['select'], 'bara rader som stämmer är förkryssade' );
 $again = OWLM_Plusgiro::classify( $rows, $orders, array( $rows[0]['key'] => 901, $rows[3]['key'] => 0 ) );

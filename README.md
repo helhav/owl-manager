@@ -54,7 +54,7 @@ En lyftare kan bara vara anmäld en gång per tävling. Försöker en annan anm�
 
 ## Verifikat för bokföringen
 
-Under Anmälda finns knappen Verifikat för bokföringen. Den ger en Excel-fil per tävling med tre blad: Verifikat (intäkt, återbetalt, avgift till Stripe och netto till bankkontot), Betalningar (en rad per order med datum, ordernummer, förening, antal lyftare, belopp, avgift och netto) och Per förening (anmälda lyftare, betalda platser, obetalda och betalt belopp). Avgiften hämtas från WooPayments på varje order. Kolumnen Tävlade fylls i för hand efter tävlingen.
+Under Anmälda finns knappen Verifikat för bokföringen. Den ger en Excel-fil per tävling med tre blad: Verifikat (intäkt, återbetalt, avgift till Stripe och netto, totalt och per konto), Betalningar (en rad per order med datum, ordernummer, förening, antal lyftare, inbetalt, avgift, netto, betalsätt, konto och fakturerat belopp) och Per förening (anmälda lyftare, betalda platser, obetalda och betalt belopp). Intäkten är det som faktiskt kom in, så en plusgirofaktura som betalats med fel belopp räknas med det inbetalda och flaggas. Konton: Stripe (förbundets konto), WooPayments (Stripe) och Plusgiro (Nordea). Avgiften hämtas från betalväxeln på varje order. Kolumnen Tävlade fylls i för hand efter tävlingen.
 
 Med Mejla verifikat skickas samma fil som bilaga. Skriv en adress, till exempel kassörens, och låt Spara adressen till nästa gång vara ikryssad. Nästa gång räcker det att kryssa i den sparade adressen. Glöm markerade tar bort sparade adresser.
 
@@ -154,14 +154,23 @@ Pricka av betalningarna under **Tävlingsanmälan › Plusgiro**:
 3. Rader där både fakturanummer och belopp stämmer prickas av direkt vid inläsningen. Fel belopp, nummer utan `ANM` och okända nummer visas för granskning och väntar på att du godkänner.
    Har föreningen skrivit fel eller inget nummer väljer du rätt faktura i rullgardinen på raden. Ett förslag med samma belopp och liknande föreningsnamn är förvalt men aldrig förkryssat.
 4. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort ur listan. De visas inte igen i senare filer. Ångra under Visa alla.
+5. Rött betyder pengar som ska tillbaka: **Betald två gånger** (fakturan var redan betald) och **Makulerad faktura** (anmälan är borttagen). En överbetalning visas under Fel belopp med hur mycket som ska tillbaka. Gör återbetalningen i banken och ta bort raden ur listan.
 
 Under listan över obetalda fakturor finns historiken över betalda plusgirofakturor, med betalningsdag, fakturerat och inbetalt belopp.
 
 Samma fil eller överlappande perioder kan laddas upp igen. Rader som redan är hanterade känns igen och räknas inte två gånger. Utbetalningar hoppas över. Plusgirobetalningar kommer med i verifikatet med betalningsdagen från banken.
 
-Plusgironumret fylls i under WooCommerce › Betalningar › Faktura (plusgiro).
+Plusgironumret och organisationsnumret fylls i under WooCommerce › Betalningar › Faktura (plusgiro). Organisationsnumret visas under avsändaren på fakturan.
 
 En faktura som betalats på annat sätt markeras som betald för hand i listan över obetalda (datum och belopp). Längst ner på sidan ställs påminnelsen in: ett mejl klockan 07.30 på bankdagar när någon plusgirofaktura har förfallit, dagligen eller första bankdagen i veckan.
+
+## Obetalda anmälningar, återbetalningar och borttagna anmälningar
+
+Mejlet Anmälan sparad säger tydligt om anmälan inte är betald än, hur mycket som saknas och har en betallänk (`?owlm_betala=<anmälan>`) som lägger de obetalda platserna i kassan. Finns en obetald faktura står den i stället, med länk. Mina anmälningar har samma knapp.
+
+Klockan 09.00 varje dag får föreningar med obetalda lyftare en påminnelse: första gången två dagar efter att anmälan sparades, sedan en gång i veckan, högst tre gånger. Bara öppna tävlingar före sista anmälningsdag. Dolda tävlingar, testtävlingar, arrangörens egna anmälningar och anmälningar som sparades innan funktionen installerades påminns aldrig.
+
+När en betald order återbetalas, helt eller delvis, tas motsvarande betalda platser bort från anmälan. När en anmälan tas bort makuleras obetalda ordrar och fakturor för den, så att de inte ligger kvar och utlöser påminnelser.
 
 ## Swish via Stripe
 

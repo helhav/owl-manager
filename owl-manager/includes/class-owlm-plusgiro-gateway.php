@@ -52,6 +52,12 @@ class OWLM_Plusgiro_Gateway extends WC_Payment_Gateway {
 				'description' => 'Namnet på fakturan. Tomt = sajtens namn.',
 				'default'     => '',
 			),
+			'orgnr'       => array(
+				'title'       => 'Organisationsnummer',
+				'type'        => 'text',
+				'description' => 'Visas på fakturan under avsändaren, t.ex. 802000-0000.',
+				'default'     => '',
+			),
 		);
 	}
 

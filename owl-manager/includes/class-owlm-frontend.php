@@ -193,6 +193,10 @@ class OWLM_Frontend {
 						$p['url'] ? ' <a href="' . esc_url( $p['url'] ) . '" target="_blank" rel="noopener">Visa och betala</a>' : ''
 					);
 				}
+				$billed = array_sum( array_column( $pending, 'qty' ) );
+				if ( $unpaid > $billed && (float) $c['price'] > 0 && OWLM_WooCommerce::active() ) {
+					printf( '<p><a class="owlm-btn owlm-btn--pay" href="%s">Betala %d %s</a></p>', esc_url( OWLM_Account::pay_url( $e ) ), (int) ( $unpaid - $billed ), 1 === (int) ( $unpaid - $billed ) ? 'obetald plats' : 'obetalda platser' );
+				}
 				self::render_schedule( $c, $e );
 				printf(
 					'<a class="owlm-btn" href="%s">%s</a>',
