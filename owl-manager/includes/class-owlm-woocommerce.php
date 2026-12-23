@@ -49,6 +49,11 @@ class OWLM_WooCommerce {
 		$product->set_tax_status( 'none' );
 		$product->set_sold_individually( false );
 		$product->set_description( 'Anmälningsavgift per lyftare. Skapas automatiskt av Owl Manager, ta inte bort.' );
+		// Sajtens logga som produktbild, annars visar kassan WooCommerce tomma platshållare.
+		$logo = (int) get_theme_mod( 'custom_logo' ) ?: (int) get_option( 'site_logo' ) ?: (int) get_option( 'site_icon' );
+		if ( $logo ) {
+			$product->set_image_id( $logo );
+		}
 		$id = $product->save();
 		update_option( self::OPTION_PRODUCT, $id, false );
 		return $id;
