@@ -805,7 +805,7 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 			}
 			echo ' ';
 			submit_button( 'Töm listan', 'link', 'clear', false, array( 'onclick' => "return confirm('Tömma listan? Det du har godkänt och tagit bort är sparat.')" ) );
-			echo '</p><p class="description">Har föreningen skrivit fel eller inget fakturanummer väljer du rätt faktura i rullgardinen och kryssar i raden. Ett förslag med samma belopp och liknande föreningsnamn är förvalt, men aldrig förkryssat. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort. De visas inte igen, inte heller när du laddar upp en ny fil. Ångra under Visa alla.</p><p class="description"><strong>Betald två gånger</strong> och <strong>Makulerad faktura</strong> är pengar som ska tillbaka till betalaren. Gör återbetalningen i banken och ta sedan bort raden från listan./p></form>';
+			echo '</p><p class="description">Har föreningen skrivit fel eller inget fakturanummer väljer du rätt faktura i rullgardinen och kryssar i raden. Ett förslag med samma belopp och liknande föreningsnamn är förvalt, men aldrig förkryssat. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort. De visas inte igen, inte heller när du laddar upp en ny fil. Ångra under Visa alla.</p><p class="description"><strong>Betald två gånger</strong> och <strong>Makulerad faktura</strong> är pengar som ska tillbaka till betalaren. Gör återbetalningen i banken och ta sedan bort raden från listan.</p></form>';
 		}
 
 		$open = array();
