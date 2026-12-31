@@ -192,6 +192,38 @@ check( max( $cnt ) - min( $cnt ) <= 2, 'passen sprids jämnt: ' . json_encode( $
 check( 4 === OWLM_Schedule::rank( 'K1-007' ) && 2 === OWLM_Schedule::rank( 'F-279' ) && 1 === OWLM_Schedule::rank( 'D-389' ) && 2 === OWLM_Schedule::rank( '279', 'Förbundsdomare' ), 'domarkategorier' );
 check( 'HAVLUND Helena F-279' === OWLM_Schedule::label( 'Helena', 'Havlund', 'F-279' ), 'namn som i körschemat' );
 
+echo "Domare: invägningen krockar inte\n";
+$wx  = array(
+	array( 'id' => 1, 'weighin_at' => '2027-02-06 07:10', 'start_at' => '2027-02-06 09:10' ),
+	array( 'id' => 2, 'weighin_at' => '2027-02-06 08:40', 'start_at' => '2027-02-06 10:40' ),
+	array( 'id' => 3, 'weighin_at' => '2027-02-06 10:10', 'start_at' => '2027-02-06 12:10' ),
+);
+$win = OWLM_Schedule::windows( $wx, array( 1 => 10, 2 => 10, 3 => 10 ), array( 'weighin_length' => 60, 'parade_before' => 10, 'minutes_per_lifter' => 9 ) );
+check( array( '2027-02-06 10:30', '2027-02-06 12:00' ) === $win[2]['group'] && array( '2027-02-06 10:10', '2027-02-06 11:10' ) === $win[3]['weighin'], 'grupptid från defilering till nästa defilering, invägning en timme' );
+$wp = array(
+	array( 'label' => 'A D-1', 'rank' => 1, 'lifts_in' => array(), 'blocked' => array() ),
+	array( 'label' => 'B D-2', 'rank' => 1, 'lifts_in' => array( 3 ), 'blocked' => array( 3 => 'x', 2 => 'x' ) ),
+);
+$ws = array_map( static fn( $x ) => $x + array( 'officials' => array() ), $wx );
+$wo = OWLM_Schedule::plan_officials( $ws, $wp, array( 'ref1', 'weighin1' ), $win );
+check( 'A D-1' === $wo[2]['ref1'], 'A dömer M1' );
+check( empty( $wo[3]['weighin1'] ), 'ingen kan väga in F2: A dömer M1 och B vägs in själv, rollen lämnas tom' );
+check( empty( $wo[2]['weighin1'] ) || $wo[2]['weighin1'] !== $wo[1]['ref1'], 'den som dömer F1 väger inte in M1 samtidigt' );
+$ws[1]['officials'] = array( 'ref1' => 'A D-1' );
+$ws[2]['officials'] = array( 'weighin1' => 'A D-1' );
+$cl = OWLM_Schedule::find_clashes( $ws, $wp, $win );
+check( 2 === count( $cl ) && 'weighin1' === $cl[1]['role'] && 'ref1:2' === $cl[1]['with'], 'krock som satts för hand hittas: ' . json_encode( $cl ) );
+$ws[1]['officials'] = array();
+$ws[2]['officials'] = array( 'weighin1' => 'B D-2' );
+$cl = OWLM_Schedule::find_clashes( $ws, $wp, $win );
+check( 1 === count( $cl ) && 'own:vägs in:3' === $cl[0]['with'], 'invägning medan man själv vägs in hittas' );
+$ws[2]['officials'] = array();
+$ws[0]['weighin_at'] = $ws[1]['weighin_at'] = '2027-02-06 07:10';
+$win2 = OWLM_Schedule::windows( $ws, array( 1 => 10, 2 => 10, 3 => 10 ), array( 'weighin_length' => 60 ) );
+$ws[0]['officials'] = array( 'weighin1' => 'A D-1' );
+$ws[1]['officials'] = array( 'weighin1' => 'A D-1' );
+check( array() === OWLM_Schedule::find_clashes( $ws, $wp, $win2 ), 'gemensam invägning för två grupper är ingen krock' );
+
 echo "Domare: egen grupp, grupper intill och tid på dagen\n";
 $sx4 = array(
 	array( 'id' => 11, 'start_at' => '2027-02-06 09:00:00' ),

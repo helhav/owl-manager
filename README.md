@@ -104,7 +104,7 @@ Under Owl → Föreningskonton finns alla konton som föreningar har skapat, med
 
 När en förening väljer en lyftare som finns i domarregistret, med samma namn och samma förening, kommer en blå ruta med frågan om personen ska döma. Svarar föreningen ja fylls domarnumret i. Både lyftare som dömer och anmälda domare väljer Hela dagen, Bara förmiddag eller Bara eftermiddag, och domare kan lägga till en kommentar om tiden.
 
-Körschemat följer valet. Förmiddag är grupper som startar före ett klockslag som ställs in per tävling, normalt 12.00. En domare som lyfter dömer aldrig sin egen grupp och normalt inte heller gruppen före. Gruppen direkt efter den egna går bra. Det går att stänga av under körschemats inställningar.
+Körschemat följer valet. Förmiddag är grupper som startar före ett klockslag som ställs in per tävling, normalt 12.00. En domare som lyfter dömer aldrig sin egen grupp och normalt inte heller gruppen före. Gruppen direkt efter den egna går bra. Ingen får två pass som överlappar i tid. Invägningen räknas som ett pass på en timme (ställbart), och en grupp räknas från defileringen tills nästa grupp defilerar. En domare som tävlar får inte heller väga in medan hen själv vägs in eller lyfter. Grupper med samma invägningstid delar invägningspasset. Finns ingen ledig domare lämnas rollen tom och sidan säger hur många som är tomma. Krockar som skrivs in för hand blir röda och visas som varning. Det går att stänga av under körschemats inställningar.
 
 ## Tävlings-PB och senaste startvikter
 

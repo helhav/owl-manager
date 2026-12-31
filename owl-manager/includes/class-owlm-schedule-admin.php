@@ -79,8 +79,11 @@ class OWLM_Schedule_Admin {
 				$at  = 'klovare';
 				break;
 			case 'officials':
-				OWLM_Schedule::suggest_officials( $id );
-				$msg = 'Tomma roller är ifyllda. Det du redan skrivit in ligger kvar.';
+				$empty = OWLM_Schedule::suggest_officials( $id );
+				$msg   = 'Tomma roller är ifyllda. Det du redan skrivit in ligger kvar.';
+				if ( $empty ) {
+					$msg .= sprintf( ' %d roller är fortfarande tomma, eftersom ingen domare var ledig utan att krocka med ett annat pass, sin egen invägning eller sin egen tävling.', $empty );
+				}
 				$at  = 'domare';
 				break;
 			case 'clear_officials':
@@ -184,6 +187,7 @@ class OWLM_Schedule_Admin {
 						<label>Tävlingen startar <input type="number" min="0" max="60" class="small-text" name="settings[parade_before]" value="<?php echo (int) $s['parade_before']; ?>"> minuter efter defileringen</label><br>
 						<label><input type="number" min="1" max="60" class="small-text" name="settings[minutes_per_lifter]" value="<?php echo (int) $s['minutes_per_lifter']; ?>"> minuter per lyftare, paus och defilering inräknade</label><br>
 						<label>Invägningen börjar <input type="number" min="0" max="480" class="small-text" name="settings[weighin_before]" value="<?php echo (int) $s['weighin_before']; ?>"> minuter före tävlingsstart</label>
+						<label>och pågår i <input type="number" min="0" max="240" class="small-text" name="settings[weighin_length]" value="<?php echo (int) $s['weighin_length']; ?>"> minuter</label>
 						<p class="description">Defilering 09.00 ger tävlingsstart 09.10. Med 10 lyftare × 9 minuter startar nästa grupp 10.40, och dess defilering är 10.30, direkt när gruppen före är klar. Tiderna är cirka-tider. Starttiden i OWLCMS-filen är tävlingsstarten.</p>
 						<label>Förmiddag är grupper som startar före <input type="time" name="settings[midday]" value="<?php echo esc_attr( $s['midday'] ); ?>"></label><br>
 						<label><input type="checkbox" name="settings[rest_adjacent]" value="1" <?php checked( $s['rest_adjacent'], 1 ); ?>> Domare som lyfter dömer inte heller gruppen före sin egen (gruppen efter går bra)</label>
@@ -363,7 +367,8 @@ class OWLM_Schedule_Admin {
 	}
 
 	private static function officials_table( array $sessions, array $pool, array $visible ) {
-		$roles = OWLM_Schedule::roles();
+		$roles   = OWLM_Schedule::roles();
+		$clashes = $sessions ? OWLM_Schedule::clash_texts( (int) $sessions[0]->competition_id ) : array();
 		echo '<datalist id="owlm-pool">';
 		foreach ( $pool as $label => $p ) {
 			printf( '<option value="%s">%s</option>', esc_attr( $label ), esc_html( $p['club'] ) );
@@ -378,14 +383,16 @@ class OWLM_Schedule_Admin {
 			printf( '<tr><th scope="row">%s<br><small>%s</small></th>', esc_html( $x->name ), esc_html( OWLM_Schedule::time_of( $x->start_at ) ) );
 			foreach ( $visible as $role ) {
 				$name     = (string) ( $x->officials[ $role ] ?? '' );
-				$conflict = '' !== $name && isset( $pool[ $name ] ) && isset( $pool[ $name ]['blocked'][ (int) $x->id ] );
+				$clash    = $clashes[ (int) $x->id ][ $role ] ?? '';
+				$conflict = '' !== $clash || ( '' !== $name && isset( $pool[ $name ] ) && isset( $pool[ $name ]['blocked'][ (int) $x->id ] ) );
 				printf(
-					'<td><input type="text" list="owlm-pool" class="%s" name="sessions[%d][officials][%s]" value="%s" aria-label="%s"></td>',
+					'<td><input type="text" list="owlm-pool" class="%s" name="sessions[%d][officials][%s]" value="%s" aria-label="%s"%s></td>',
 					$conflict ? 'owlm-conflict' : '',
 					(int) $i,
 					esc_attr( $role ),
 					esc_attr( $name ),
-					esc_attr( $x->name . ', ' . ( $roles[ $role ][0] ?? $role ) )
+					esc_attr( $x->name . ', ' . ( $roles[ $role ][0] ?? $role ) ),
+					'' !== $clash ? ' title="' . esc_attr( $clash ) . '"' : ''
 				);
 			}
 			echo '</tr>';

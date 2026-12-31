@@ -58,6 +58,7 @@ class OWLM_Schedule {
 			'first_start'        => '',
 			'minutes_per_lifter' => 9,
 			'parade_before'      => 10,
+			'weighin_length'     => 60,
 			'weighin_before'     => 120,
 			'platform'           => 'A',
 			'order'              => 'alternate',
@@ -151,6 +152,7 @@ class OWLM_Schedule {
 			'first_start'        => self::clean_datetime( $in['first_start'] ?? '' ),
 			'minutes_per_lifter' => max( 1, min( 60, (int) ( $in['minutes_per_lifter'] ?? $d['minutes_per_lifter'] ) ) ),
 			'parade_before'      => max( 0, min( 60, (int) ( $in['parade_before'] ?? $d['parade_before'] ) ) ),
+			'weighin_length'     => max( 0, min( 240, (int) ( $in['weighin_length'] ?? $d['weighin_length'] ) ) ),
 			'weighin_before'     => max( 0, min( 480, (int) ( $in['weighin_before'] ?? $d['weighin_before'] ) ) ),
 			'platform'           => mb_substr( sanitize_text_field( $in['platform'] ?? $d['platform'] ), 0, 20 ),
 			'order'              => array_key_exists( $in['order'] ?? '', self::orders() ) ? $in['order'] : $d['order'],
@@ -367,9 +369,13 @@ class OWLM_Schedule {
 	 * @param array $sessions Varje grupp: array( 'id', 'weighin_at', 'officials' => roll => namn ).
 	 * @param array $pool     Varje person: array( 'label', 'rank', 'lifts_in' => grupp-id:n ).
 	 * @param array $roles    Rollnycklar att fylla, i ordning.
+	 * @param array $windows  Tider per grupp från windows(). Med dem får ingen två pass som
+	 *                        överlappar i tid, och en domare som tävlar får inget pass medan
+	 *                        hen själv vägs in eller lyfter. Går det inte lämnas rollen tom.
 	 * @return array session_id => roll => namn.
 	 */
-	public static function plan_officials( array $sessions, array $pool, array $roles ) {
+	public static function plan_officials( array $sessions, array $pool, array $roles, array $windows = array() ) {
+		$busy = self::busy_times( $sessions, $pool, $windows );
 		$load = array();
 		foreach ( $pool as $p ) {
 			$load[ $p['label'] ] = 0;
@@ -404,10 +410,14 @@ class OWLM_Schedule {
 					}
 				}
 				// Grupper med samma invägningstid vägs in tillsammans, av samma personer.
+				$slot = self::role_slot( $role, $sid, $windows );
 				if ( $is_weighin && '' !== $weigh_key && ! empty( $by_weighin[ $weigh_key ][ $role ] ) ) {
 					$name = $by_weighin[ $weigh_key ][ $role ];
-					if ( ! in_array( $name, $taken, true ) ) {
+					if ( ! in_array( $name, $taken, true ) && null === self::clash( $busy[ $name ] ?? array(), $slot ) ) {
 						$assigned[ $role ] = $name;
+						if ( $slot ) {
+							$busy[ $name ][] = $slot;
+						}
 						continue;
 					}
 				}
@@ -415,6 +425,9 @@ class OWLM_Schedule {
 				foreach ( $pool as $p ) {
 					$blocked = isset( $p['blocked'] ) ? array_keys( (array) $p['blocked'] ) : (array) $p['lifts_in'];
 					if ( in_array( $sid, array_map( 'intval', $blocked ), true ) || in_array( $p['label'], $taken, true ) ) {
+						continue;
+					}
+					if ( null !== self::clash( $busy[ $p['label'] ] ?? array(), $slot ) ) {
 						continue;
 					}
 					$key = 'ref2' === $role
@@ -429,6 +442,9 @@ class OWLM_Schedule {
 				}
 				$assigned[ $role ] = $best[1];
 				++$load[ $best[1] ];
+				if ( $slot ) {
+					$busy[ $best[1] ][] = $slot;
+				}
 			}
 			foreach ( $weighin_roles as $wr ) {
 				if ( ! empty( $assigned[ $wr ] ) && '' !== $weigh_key ) {
@@ -436,6 +452,129 @@ class OWLM_Schedule {
 				}
 			}
 			$out[ $sid ] = $assigned;
+		}
+		return $out;
+	}
+
+	/**
+	 * Tider per grupp: invägningen (weighin_length minuter från invägningstiden) och själva
+	 * gruppen från defileringen till cirka när den är klar (nästa grupps defilering).
+	 *
+	 * @param array $sessions Grupper: array( 'id', 'weighin_at', 'start_at' ).
+	 * @param array $counts   session_id => antal lyftare.
+	 * @return array session_id => array( 'weighin' => array( från, till ), 'group' => array( från, till ) ).
+	 */
+	public static function windows( array $sessions, array $counts, array $s ) {
+		$tz  = new DateTimeZone( 'UTC' );
+		$out = array();
+		foreach ( $sessions as $x ) {
+			$x   = (array) $x;
+			$sid = (int) $x['id'];
+			$w   = array();
+			$wi  = self::clean_datetime( (string) ( $x['weighin_at'] ?? '' ) );
+			if ( '' !== $wi && (int) ( $s['weighin_length'] ?? 60 ) > 0 ) {
+				$w['weighin'] = array( $wi, ( new DateTimeImmutable( $wi, $tz ) )->modify( '+' . (int) ( $s['weighin_length'] ?? 60 ) . ' minutes' )->format( 'Y-m-d H:i' ) );
+			}
+			$st = self::clean_datetime( (string) ( $x['start_at'] ?? '' ) );
+			if ( '' !== $st ) {
+				$t   = new DateTimeImmutable( $st, $tz );
+				$par = max( 0, (int) ( $s['parade_before'] ?? 10 ) );
+				$len = max( 1, (int) ( $counts[ $sid ] ?? 0 ) ) * max( 1, (int) ( $s['minutes_per_lifter'] ?? 9 ) ) - $par;
+				$w['group'] = array( $t->modify( '-' . $par . ' minutes' )->format( 'Y-m-d H:i' ), $t->modify( '+' . max( 5, $len ) . ' minutes' )->format( 'Y-m-d H:i' ) );
+			}
+			$out[ $sid ] = $w;
+		}
+		return $out;
+	}
+
+	/**
+	 * Tiden en roll tar: invägningsroller under invägningen, övriga under gruppen.
+	 *
+	 * @return array|null array( från, till, vad, delas ) eller null utan tider.
+	 */
+	public static function role_slot( $role, $sid, array $windows ) {
+		$weighin = in_array( $role, array( 'weighin1', 'weighin2' ), true );
+		$w       = $windows[ (int) $sid ][ $weighin ? 'weighin' : 'group' ] ?? null;
+		if ( ! $w ) {
+			return null;
+		}
+		// Grupper med samma invägningstid vägs in tillsammans, så samma invägningspass får delas.
+		return array( $w[0], $w[1], $sid, $weighin ? 'w' . $role . $w[0] : '' );
+	}
+
+	/**
+	 * Allt en person redan är upptagen med: ifyllda pass och, för den som tävlar, egen
+	 * invägning och egen grupp.
+	 *
+	 * @return array label => lista av array( från, till, vad, delas ).
+	 */
+	public static function busy_times( array $sessions, array $pool, array $windows ) {
+		$busy = array();
+		if ( ! $windows ) {
+			return $busy;
+		}
+		foreach ( $pool as $p ) {
+			foreach ( (array) ( $p['lifts_in'] ?? array() ) as $sid ) {
+				foreach ( array( 'weighin' => 'vägs in', 'group' => 'lyfter' ) as $k => $what ) {
+					if ( isset( $windows[ (int) $sid ][ $k ] ) ) {
+						$busy[ $p['label'] ][] = array( $windows[ (int) $sid ][ $k ][0], $windows[ (int) $sid ][ $k ][1], 'own:' . $what . ':' . (int) $sid, '' );
+					}
+				}
+			}
+		}
+		foreach ( $sessions as $x ) {
+			$x = (array) $x;
+			foreach ( (array) ( $x['officials'] ?? array() ) as $role => $name ) {
+				$slot = '' !== (string) $name ? self::role_slot( $role, (int) $x['id'], $windows ) : null;
+				if ( $slot ) {
+					$slot[2]         = $role . ':' . (int) $x['id'];
+					$busy[ $name ][] = $slot;
+				}
+			}
+		}
+		return $busy;
+	}
+
+	/**
+	 * Första pass som krockar med $slot, eller null.
+	 */
+	public static function clash( array $busy, $slot ) {
+		if ( ! $slot ) {
+			return null;
+		}
+		foreach ( $busy as $b ) {
+			if ( '' !== $slot[3] && $b[3] === $slot[3] ) {
+				continue;
+			}
+			if ( $b[0] < $slot[1] && $slot[0] < $b[1] ) {
+				return $b;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Krockar i ifyllda domarscheman, för varningar.
+	 *
+	 * @return array Lista av array( 'sid', 'role', 'name', 'with' ) där with beskriver det andra passet.
+	 */
+	public static function find_clashes( array $sessions, array $pool, array $windows ) {
+		$out  = array();
+		$busy = self::busy_times( $sessions, $pool, $windows );
+		foreach ( $sessions as $x ) {
+			$x = (array) $x;
+			foreach ( (array) ( $x['officials'] ?? array() ) as $role => $name ) {
+				$slot = '' !== (string) $name ? self::role_slot( $role, (int) $x['id'], $windows ) : null;
+				if ( ! $slot ) {
+					continue;
+				}
+				$self   = $role . ':' . (int) $x['id'];
+				$others = array_values( array_filter( $busy[ $name ] ?? array(), static fn( $b ) => $b[2] !== $self ) );
+				$b      = self::clash( $others, $slot );
+				if ( $b ) {
+					$out[] = array( 'sid' => (int) $x['id'], 'role' => $role, 'name' => $name, 'with' => $b[2] );
+				}
+			}
 		}
 		return $out;
 	}
@@ -803,14 +942,57 @@ class OWLM_Schedule {
 				'officials'  => $x->officials,
 			);
 		}
-		$plan = self::plan_officials( $input, $pool, $s['roles'] );
-		$rows = array();
+		$plan  = self::plan_officials( $input, $pool, $s['roles'], self::competition_windows( $competition_id ) );
+		$rows  = array();
+		$empty = 0;
 		foreach ( $sessions as $x ) {
 			$row              = (array) $x;
 			$row['officials'] = $plan[ (int) $x->id ] ?? $x->officials;
-			$rows[]           = $row;
+			foreach ( $s['roles'] as $role ) {
+				if ( '' === (string) ( $row['officials'][ $role ] ?? '' ) ) {
+					++$empty;
+				}
+			}
+			$rows[] = $row;
 		}
 		self::save_sessions( $competition_id, $rows );
+		return $empty;
+	}
+
+	public static function competition_windows( $competition_id ) {
+		return self::windows( self::sessions( $competition_id ), self::lifter_counts( $competition_id ), self::settings( $competition_id ) );
+	}
+
+	/**
+	 * Krockar i tävlingens domarschema med text, per grupp och roll.
+	 *
+	 * @return array session_id => roll => text.
+	 */
+	public static function clash_texts( $competition_id, $unique = false ) {
+		$seen = array();
+		$sessions = self::sessions( $competition_id );
+		$names    = array();
+		foreach ( $sessions as $x ) {
+			$names[ (int) $x->id ] = $x->name;
+		}
+		$roles = self::roles();
+		$out   = array();
+		foreach ( self::find_clashes( array_map( static fn( $x ) => (array) $x, $sessions ), self::pool( $competition_id ), self::competition_windows( $competition_id ) ) as $c ) {
+			$pair = array( $c['name'] . $c['role'] . ':' . $c['sid'], $c['name'] . $c['with'] );
+			sort( $pair );
+			if ( $unique && isset( $seen[ implode( '|', $pair ) ] ) ) {
+				continue;
+			}
+			$seen[ implode( '|', $pair ) ] = true;
+			$parts                          = explode( ':', $c['with'] );
+			if ( 'own' === $parts[0] ) {
+				$with = sprintf( '%s själv i %s', $parts[1], $names[ (int) $parts[2] ] ?? '' );
+			} else {
+				$with = sprintf( 'är %s i %s', mb_strtolower( $roles[ $parts[0] ][0] ?? $parts[0] ), $names[ (int) $parts[1] ] ?? '' );
+			}
+			$out[ $c['sid'] ][ $c['role'] ] = sprintf( '%s är %s i %s men %s samtidigt.', $c['name'], mb_strtolower( $roles[ $c['role'] ][0] ?? $c['role'] ), $names[ $c['sid'] ] ?? '', $with );
+		}
+		return $out;
 	}
 
 	/**
@@ -843,6 +1025,11 @@ class OWLM_Schedule {
 				if ( '' !== $why ) {
 					$warn[] = sprintf( '%s är %s i %s men %s.', $name, mb_strtolower( $roles[ $role ][0] ?? $role ), $x->name, $why );
 				}
+			}
+		}
+		foreach ( self::clash_texts( $competition_id, true ) as $per_role ) {
+			foreach ( $per_role as $text ) {
+				$warn[] = $text;
 			}
 		}
 		return $warn;
