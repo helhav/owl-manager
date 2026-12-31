@@ -490,7 +490,7 @@ class OWLM_Schedule {
 	/**
 	 * Tiden en roll tar: invägningsroller under invägningen, övriga under gruppen.
 	 *
-	 * @return array|null array( från, till, vad, delas ) eller null utan tider.
+	 * @return array|null array( från, till, vad, delas, grupp ) eller null utan tider.
 	 */
 	public static function role_slot( $role, $sid, array $windows ) {
 		$weighin = in_array( $role, array( 'weighin1', 'weighin2' ), true );
@@ -499,7 +499,7 @@ class OWLM_Schedule {
 			return null;
 		}
 		// Grupper med samma invägningstid vägs in tillsammans, så samma invägningspass får delas.
-		return array( $w[0], $w[1], $sid, $weighin ? 'w' . $role . $w[0] : '' );
+		return array( $w[0], $w[1], $sid, $weighin ? 'w' . $w[0] : '', (int) $sid );
 	}
 
 	/**
@@ -517,7 +517,7 @@ class OWLM_Schedule {
 			foreach ( (array) ( $p['lifts_in'] ?? array() ) as $sid ) {
 				foreach ( array( 'weighin' => 'vägs in', 'group' => 'lyfter' ) as $k => $what ) {
 					if ( isset( $windows[ (int) $sid ][ $k ] ) ) {
-						$busy[ $p['label'] ][] = array( $windows[ (int) $sid ][ $k ][0], $windows[ (int) $sid ][ $k ][1], 'own:' . $what . ':' . (int) $sid, '' );
+						$busy[ $p['label'] ][] = array( $windows[ (int) $sid ][ $k ][0], $windows[ (int) $sid ][ $k ][1], 'own:' . $what . ':' . (int) $sid, '', (int) $sid );
 					}
 				}
 			}
@@ -543,7 +543,8 @@ class OWLM_Schedule {
 			return null;
 		}
 		foreach ( $busy as $b ) {
-			if ( '' !== $slot[3] && $b[3] === $slot[3] ) {
+			// Samma gemensamma invägning i en annan grupp är samma pass.
+			if ( '' !== $slot[3] && $b[3] === $slot[3] && $b[4] !== $slot[4] ) {
 				continue;
 			}
 			if ( $b[0] < $slot[1] && $slot[0] < $b[1] ) {
@@ -1027,8 +1028,18 @@ class OWLM_Schedule {
 				}
 			}
 		}
-		foreach ( self::clash_texts( $competition_id, true ) as $per_role ) {
-			foreach ( $per_role as $text ) {
+		foreach ( self::clash_texts( $competition_id, true ) as $sid => $per_role ) {
+			foreach ( $per_role as $role => $text ) {
+				$name = '';
+				foreach ( $sessions as $x ) {
+					if ( (int) $x->id === (int) $sid ) {
+						$name = (string) ( $x->officials[ $role ] ?? '' );
+					}
+				}
+				// Samma sak som spärren ovan redan säger.
+				if ( '' !== $name && isset( $pool[ $name ]['blocked'][ (int) $sid ] ) && str_contains( $text, ' själv i ' ) ) {
+					continue;
+				}
 				$warn[] = $text;
 			}
 		}

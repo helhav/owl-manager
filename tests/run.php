@@ -223,6 +223,10 @@ $win2 = OWLM_Schedule::windows( $ws, array( 1 => 10, 2 => 10, 3 => 10 ), array( 
 $ws[0]['officials'] = array( 'weighin1' => 'A D-1' );
 $ws[1]['officials'] = array( 'weighin1' => 'A D-1' );
 check( array() === OWLM_Schedule::find_clashes( $ws, $wp, $win2 ), 'gemensam invägning för två grupper är ingen krock' );
+$ws[1]['officials'] = array( 'weighin2' => 'A D-1' );
+check( array() === OWLM_Schedule::find_clashes( $ws, $wp, $win2 ), 'invägning 1 i ena och invägning 2 i andra gruppen vid gemensam invägning är ingen krock' );
+$ws[1]['officials'] = array( 'weighin1' => 'A D-1', 'weighin2' => 'A D-1' );
+check( 2 <= count( OWLM_Schedule::find_clashes( $ws, $wp, $win2 ) ), 'två invägningsroller i samma grupp är en krock' );
 
 echo "Domare: egen grupp, grupper intill och tid på dagen\n";
 $sx4 = array(
