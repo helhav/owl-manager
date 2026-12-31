@@ -425,7 +425,7 @@ class OWLM_Registrations {
 		global $wpdb;
 		$t = OWLM_Install::tables();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "UPDATE {$t['entries']} SET judge_discounts_used = judge_discounts_used + %d WHERE id = %d", $qty, $entry_id ) );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$t['entries']} SET judge_discounts_used = GREATEST( 0, judge_discounts_used + %d ) WHERE id = %d", $qty, $entry_id ) );
 	}
 
 	/**

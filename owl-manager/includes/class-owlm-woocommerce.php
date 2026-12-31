@@ -86,6 +86,16 @@ class OWLM_WooCommerce {
 			$n                   = abs( $want - $have );
 			$notes[]             = sprintf( '%d %s %s', $n, 1 === $n ? 'betald plats' : 'betalda platser', $want > $have ? ( 1 === $n ? 'borttagen' : 'borttagna' ) . ' från anmälan efter återbetalning' : 'tillbaka på anmälan' );
 		}
+		if ( $full && ! $order->get_meta( '_owlm_discounts_returned' ) ) {
+			foreach ( (array) $order->get_meta( '_owlm_judge_discounts' ) as $entry_id => $n ) {
+				if ( (int) $n > 0 ) {
+					OWLM_Registrations::add_judge_discounts_used( (int) $entry_id, -(int) $n );
+					$notes[] = sprintf( '%d domarrabatt%s tillbaka', (int) $n, 1 === (int) $n ? '' : 'er' );
+				}
+			}
+			$order->update_meta_data( '_owlm_discounts_returned', 1 );
+			$order->save();
+		}
 		if ( $notes ) {
 			$order->update_meta_data( '_owlm_slots_removed', $removed );
 			$order->add_order_note( 'Owl Manager: ' . implode( ', ', $notes ) . '.' );
@@ -212,13 +222,37 @@ class OWLM_WooCommerce {
 			if ( ! $c || ! $entry || $c['judge_discount'] <= 0 ) {
 				continue;
 			}
-			$n = min( (int) $item['quantity'], OWLM_Registrations::judge_discounts_available( $entry ) );
+			// Rabatter som redan ligger på en obetald faktura räknas som använda.
+			$left = max( 0, OWLM_Registrations::judge_discounts_available( $entry ) - self::pending_judge_discounts( $entry ) );
+			$n    = min( (int) $item['quantity'], $left );
+			WC()->session->set( 'owlm_judge_discounts_' . $entry->id, $n );
 			if ( $n > 0 ) {
 				$amount = min( $c['judge_discount'], $c['price'] ) * $n;
 				$cart->add_fee( sprintf( 'Domarrabatt, %d st', $n ), -$amount, false );
-				WC()->session->set( 'owlm_judge_discounts_' . $entry->id, $n );
 			}
 		}
+	}
+
+	/**
+	 * Domarrabatter på obetalda fakturor för anmälan. De räknas som använda först
+	 * när fakturan betalas, men får inte ges en gång till under tiden.
+	 */
+	public static function pending_judge_discounts( $entry ) {
+		if ( ! class_exists( 'OWLM_Invoice' ) ) {
+			return 0;
+		}
+		$n    = 0;
+		$seen = array();
+		foreach ( OWLM_Invoice::pending_for_competition( (int) $entry->competition_id )[ (int) $entry->id ] ?? array() as $p ) {
+			if ( isset( $seen[ $p['order'] ] ) ) {
+				continue;
+			}
+			$seen[ $p['order'] ] = true;
+			$order               = wc_get_order( $p['order'] );
+			$d                   = $order ? (array) $order->get_meta( '_owlm_judge_discounts' ) : array();
+			$n                  += (int) ( $d[ (int) $entry->id ] ?? 0 );
+		}
+		return $n;
 	}
 
 	public static function item_data( $data, $item ) {

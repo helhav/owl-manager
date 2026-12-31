@@ -546,6 +546,27 @@ $vr = OWLM_Plusgiro::classify(
 check( 'void' === $vr[0]['state'] && str_contains( $vr[0]['note'], 'tillbaka' ), 'betalning av makulerad faktura ska betalas tillbaka' );
 check( 'paid' === $vr[1]['state'] && str_contains( $vr[1]['note'], 'Dubbel betalning' ), 'dubbel betalning flaggas' );
 check( 'amount' === $vr[2]['state'] && str_contains( $vr[2]['note'], '100 kr för mycket' ), 'överbetalning flaggas' );
+check( array( '12', '13' ) === OWLM_Plusgiro::find_references( 'ANM-12 och 13' ) && array( '12', '14' ) === OWLM_Plusgiro::find_references( 'anm 12, ANM-14' ), 'flera fakturanummer i ett meddelande' );
+check( array( '5' => 300.0, '6' => 200.0 ) === OWLM_Plusgiro::allocate( 500, array( '5' => 300.0, '6' => 200.0 ) ), 'inbetalningen delas på fakturorna' );
+check( array( '5' => 300.0, '6' => 100.0 ) === OWLM_Plusgiro::allocate( 400, array( '5' => 300.0, '6' => 200.0 ) ), 'för lite: sista fakturan får resten' );
+$mo = array( '960' => array( 'id' => 960, 'total' => 300.0, 'paid' => false ), '961' => array( 'id' => 961, 'total' => 200.0, 'paid' => false ) );
+$mr = OWLM_Plusgiro::classify(
+	array(
+		array( 'key' => 'm1', 'date' => '2026-12-22', 'amount' => 500.0, 'payer' => 'A', 'message' => 'ANM-960 ANM-961' ),
+		array( 'key' => 'm2', 'date' => '2026-12-22', 'amount' => 450.0, 'payer' => 'A', 'message' => 'ANM-960, 961' ),
+	),
+	$mo,
+	array()
+);
+check( 'multi' === $mr[0]['state'] && $mr[0]['select'] && array( '960', '961' ) === $mr[0]['orders'], 'en inbetalning för två fakturor stämmer' );
+check( 'amount' === $mr[1]['state'] && ! $mr[1]['select'], 'två fakturor med fel summa granskas' );
+$sc = array(
+	'970' => array( 'total' => 300.0, 'name' => 'Testklubben AK', 'paid' => false ),
+	'971' => array( 'total' => 200.0, 'name' => 'Testklubben AK', 'paid' => false ),
+	'972' => array( 'total' => 250.0, 'name' => 'Annan TK', 'paid' => false ),
+);
+check( array( '970', '971' ) === OWLM_Plusgiro::suggest_set( 'TESTKLUBBEN', 500, $sc ), 'förslag på två fakturor från samma förening' );
+check( array( '972' ) === OWLM_Plusgiro::suggest_set( 'X', 250, $sc ), 'en faktura föreslås först' );
 $cl = OWLM_Plusgiro::classify( $rows, $orders, array() );
 check( $cl[0]['select'] && ! $cl[1]['select'] && ! $cl[2]['select'], 'bara rader som stämmer är förkryssade' );
 $again = OWLM_Plusgiro::classify( $rows, $orders, array( $rows[0]['key'] => 901, $rows[3]['key'] => 0 ) );

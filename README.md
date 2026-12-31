@@ -154,6 +154,7 @@ Pricka av betalningarna under **Tävlingsanmälan › Plusgiro**:
 3. Rader där både fakturanummer och belopp stämmer prickas av direkt vid inläsningen. Fel belopp, nummer utan `ANM` och okända nummer visas för granskning och väntar på att du godkänner.
    Har föreningen skrivit fel eller inget nummer väljer du rätt faktura i rullgardinen på raden. Ett förslag med samma belopp och liknande föreningsnamn är förvalt men aldrig förkryssat.
 4. Rader som inte gäller anmälningar, till exempel bidrag, tar du bort ur listan. De visas inte igen i senare filer. Ångra under Visa alla.
+Betalar en förening flera fakturor på en gång, med alla nummer i meddelandet (till exempel `ANM-12 och 13`), prickas alla av när summan stämmer. Annars väljer du flera fakturor i listan på raden. Beloppet fördelas på fakturorna i tur och ordning.
 5. Rött betyder pengar som ska tillbaka: **Betald två gånger** (fakturan var redan betald) och **Makulerad faktura** (anmälan är borttagen). En överbetalning visas under Fel belopp med hur mycket som ska tillbaka. Gör återbetalningen i banken och ta bort raden ur listan.
 
 Under listan över obetalda fakturor finns historiken över betalda plusgirofakturor, med betalningsdag, fakturerat och inbetalt belopp.
@@ -169,6 +170,8 @@ En faktura som betalats på annat sätt markeras som betald för hand i listan �
 Mejlet Anmälan sparad säger tydligt om anmälan inte är betald än, hur mycket som saknas och har en betallänk (`?owlm_betala=<anmälan>`) som lägger de obetalda platserna i kassan. Finns en obetald faktura står den i stället, med länk. Mina anmälningar har samma knapp.
 
 Klockan 09.00 varje dag får föreningar med obetalda lyftare en påminnelse: första gången två dagar efter att anmälan sparades, sedan en gång i veckan, högst tre gånger. Bara öppna tävlingar före sista anmälningsdag. Dolda tävlingar, testtävlingar, arrangörens egna anmälningar och anmälningar som sparades innan funktionen installerades påminns aldrig.
+
+Domarrabatten gäller lyftare som har domarnummer. En rabatt som ligger på en obetald faktura kan inte ges en gång till, och den kommer tillbaka om fakturan makuleras eller en betald order återbetalas helt.
 
 När en betald order återbetalas, helt eller delvis, tas motsvarande betalda platser bort från anmälan. När en anmälan tas bort makuleras obetalda ordrar och fakturor för den, så att de inte ligger kvar och utlöser påminnelser.
 

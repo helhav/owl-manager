@@ -84,6 +84,38 @@ class OWLM_Plusgiro {
 		return preg_match( '/(?<![A-Za-zÅÄÖåäö])' . self::PREFIX . '\s*[-–:.]?\s*(\d{1,10})(?!\d)/iu', (string) $text, $m ) ? ltrim( $m[1], '0' ) : '';
 	}
 
+	/** Alla fakturanummer i ett meddelande, i ordning och utan dubbletter. */
+	public static function find_references( $text ) {
+		preg_match_all( '/(?<![A-Za-zÅÄÖåäö])' . self::PREFIX . '\s*[-–:.]?\s*(\d{1,10})(?!\d)/iu', (string) $text, $m );
+		$refs = array_values( array_unique( array_map( static fn( $n ) => ltrim( $n, '0' ), $m[1] ) ) );
+		// "ANM-12 och 13", "ANM-12, 13": tal direkt efter ett fakturanummer räknas också.
+		if ( $refs && preg_match( '/' . self::PREFIX . '\s*[-–:.]?\s*\d{1,10}((?:\s*(?:,|och|&|\+|\/)\s*\d{1,10})+)/iu', (string) $text, $more ) ) {
+			preg_match_all( '/\d{1,10}/', $more[1], $n );
+			$refs = array_values( array_unique( array_merge( $refs, array_map( static fn( $x ) => ltrim( $x, '0' ), $n[0] ) ) ) );
+		}
+		return $refs;
+	}
+
+	/**
+	 * Fördelar en inbetalning på flera fakturor: varje faktura får sitt belopp i tur
+	 * och ordning, den sista får det som blir kvar.
+	 *
+	 * @param float   $amount Inbetalt.
+	 * @param float[] $totals ordernummer => fakturabelopp.
+	 * @return float[] ordernummer => fördelat belopp
+	 */
+	public static function allocate( $amount, array $totals ) {
+		$out  = array();
+		$left = round( (float) $amount, 2 );
+		$keys = array_keys( $totals );
+		foreach ( $keys as $i => $k ) {
+			$share     = count( $keys ) - 1 === $i ? $left : min( (float) $totals[ $k ], max( 0.0, $left ) );
+			$out[ $k ] = round( $share, 2 );
+			$left      = round( $left - $share, 2 );
+		}
+		return $out;
+	}
+
 	/** Alla fristående tal i ett meddelande, för förslag när prefixet saknas. */
 	public static function numbers_in( $text ) {
 		preg_match_all( '/(?<!\d)(\d{1,10})(?!\d)/', (string) $text, $m );
@@ -196,8 +228,32 @@ class OWLM_Plusgiro {
 				$r['state'] = 'out';
 				$r['note']  = 'Utbetalning';
 			} else {
-				$ref = self::find_reference( $r['message'] );
-				if ( '' !== $ref ) {
+				$refs = self::find_references( $r['message'] );
+				$ref  = $refs ? $refs[0] : '';
+				if ( count( $refs ) > 1 ) {
+					$r['order']  = $ref;
+					$r['orders'] = $refs;
+					$sum         = 0.0;
+					$problem     = '';
+					foreach ( $refs as $x ) {
+						if ( ! isset( $orders[ $x ] ) ) {
+							$problem = 'Fakturan ' . self::reference( $x ) . ' finns inte';
+						} elseif ( $orders[ $x ]['paid'] ) {
+							$problem = 'Fakturan ' . self::reference( $x ) . ' är redan betald eller makulerad';
+						} else {
+							$sum += $orders[ $x ]['total'];
+						}
+					}
+					$list = implode( ', ', array_map( array( __CLASS__, 'reference' ), $refs ) );
+					if ( '' === $problem && abs( $sum - $r['amount'] ) < 0.005 ) {
+						$r['state']  = 'multi';
+						$r['select'] = true;
+						$r['note']   = 'Betalar ' . count( $refs ) . ' fakturor: ' . $list;
+					} else {
+						$r['state'] = 'amount';
+						$r['note']  = 'Gäller ' . $list . '. ' . ( '' !== $problem ? $problem . '.' : sprintf( 'Fakturorna är på %s kr tillsammans.', self::kr( $sum ) ) );
+					}
+				} elseif ( '' !== $ref ) {
 					$r['order'] = $ref;
 					if ( ! isset( $orders[ $ref ] ) ) {
 						$r['state'] = 'unknown';
@@ -259,6 +315,36 @@ class OWLM_Plusgiro {
 			if ( $sc > $score ) {
 				$score = $sc;
 				$best  = (string) $n;
+			}
+		}
+		return $best;
+	}
+
+	/**
+	 * Som suggest(), men hittar också två fakturor från samma förening som
+	 * tillsammans blir det inbetalda beloppet.
+	 *
+	 * @return string[] ordernummer
+	 */
+	public static function suggest_set( $payer, $amount, array $cands ) {
+		$one = self::suggest( $payer, $amount, $cands );
+		if ( '' !== $one ) {
+			return array( $one );
+		}
+		$open  = array_filter( $cands, static fn( $c ) => empty( $c['paid'] ) );
+		$keys  = array_keys( $open );
+		$best  = array();
+		$score = -1;
+		foreach ( $keys as $i => $a ) {
+			foreach ( array_slice( $keys, $i + 1 ) as $b ) {
+				if ( abs( $open[ $a ]['total'] + $open[ $b ]['total'] - (float) $amount ) >= 0.005 || mb_strtolower( (string) ( $open[ $a ]['name'] ?? '' ) ) !== mb_strtolower( (string) ( $open[ $b ]['name'] ?? '' ) ) ) {
+					continue;
+				}
+				similar_text( mb_strtolower( (string) $payer ), mb_strtolower( (string) $open[ $a ]['name'] ), $pct );
+				if ( $pct > $score ) {
+					$score = $pct;
+					$best  = array( (string) $a, (string) $b );
+				}
 			}
 		}
 		return $best;
@@ -593,15 +679,47 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 	}
 
 	/** Markerar ordern som betald med uppgifterna från bankfilen. */
-	private static function settle( $order, array $r, $how ) {
+	private static function settle( $order, array $r, $how, $share = null, $others = '' ) {
+		$paid = null === $share ? $r['amount'] : (float) $share;
 		$note = sprintf( 'Betald till plusgiro %s, %s kr från %s, meddelande "%s". %s av %s.', $r['date'], self::kr( $r['amount'] ), $r['payer'], $r['message'], $how, wp_get_current_user()->display_name );
-		if ( abs( (float) $order->get_total() - $r['amount'] ) >= 0.005 ) {
+		if ( '' !== $others ) {
+			$note .= sprintf( ' Inbetalningen gäller också %s, %s kr räknas på den här fakturan.', $others, self::kr( $paid ) );
+		}
+		if ( abs( (float) $order->get_total() - $paid ) >= 0.005 ) {
 			$note .= sprintf( ' OBS: fakturan är på %s kr.', self::kr( (float) $order->get_total() ) );
 		}
-		$order->update_meta_data( '_owlm_pg_paid_amount', $r['amount'] );
+		$order->update_meta_data( '_owlm_pg_paid_amount', $paid );
 		$order->set_date_paid( strtotime( $r['date'] . ' 12:00:00 ' . wp_timezone_string() ) );
 		$order->add_order_note( $note );
 		$order->payment_complete( 'PG ' . $r['date'] . ' ' . substr( $r['key'], 0, 6 ) );
+	}
+
+	/**
+	 * Prickar av en inbetalning mot en eller flera fakturor.
+	 *
+	 * @param string[] $nums Ordernummer.
+	 * @return int[] order-id för de fakturor som blev betalda
+	 */
+	private static function settle_set( array $r, array $nums, array &$orders, $how ) {
+		$totals = array();
+		foreach ( $nums as $n ) {
+			if ( ! empty( $orders[ $n ] ) && ! $orders[ $n ]['paid'] ) {
+				$totals[ $n ] = $orders[ $n ]['total'];
+			}
+		}
+		$ids   = array();
+		$split = self::allocate( $r['amount'], $totals );
+		foreach ( $split as $n => $share ) {
+			$order = wc_get_order( $orders[ $n ]['id'] );
+			if ( ! $order || $order->is_paid() ) {
+				continue;
+			}
+			$others = count( $split ) > 1 ? implode( ', ', array_map( array( __CLASS__, 'reference' ), array_diff( array_keys( $split ), array( $n ) ) ) ) : '';
+			self::settle( $order, $r, $how, count( $split ) > 1 ? $share : null, $others );
+			$orders[ $n ]['paid'] = true;
+			$ids[]                = $order->get_id();
+		}
+		return $ids;
 	}
 
 	/**
@@ -615,17 +733,14 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 		$orders = self::invoice_orders();
 		$count  = 0;
 		foreach ( self::classify( $rows, $orders, $done ) as $r ) {
-			if ( 'match' !== $r['state'] || empty( $orders[ $r['order'] ] ) ) {
+			if ( ! in_array( $r['state'], array( 'match', 'multi' ), true ) ) {
 				continue;
 			}
-			$order = wc_get_order( $orders[ $r['order'] ]['id'] );
-			if ( ! $order || $order->is_paid() ) {
-				continue;
+			$ids = self::settle_set( $r, $r['orders'] ?? array( $r['order'] ), $orders, 'Avprickad automatiskt vid inläsning (nummer och belopp stämmer), inläst' );
+			if ( $ids ) {
+				$done[ $r['key'] ] = $ids[0];
+				$count            += count( $ids );
 			}
-			self::settle( $order, $r, 'Avprickad automatiskt vid inläsning (nummer och belopp stämmer), inläst' );
-			$done[ $r['key'] ]             = $order->get_id();
-			$orders[ $r['order'] ]['paid'] = true;
-			++$count;
 		}
 		update_option( self::DONE, $done, false );
 		return $count;
@@ -638,7 +753,10 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 		check_admin_referer( 'owlm_pg_approve' );
 		$rows   = get_transient( self::rows_key() );
 		$keys   = array_map( 'sanitize_key', (array) wp_unslash( $_POST['rows'] ?? array() ) );
-		$links  = array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['link'] ?? array() ) );
+		$links  = array();
+		foreach ( (array) wp_unslash( $_POST['link'] ?? array() ) as $k => $v ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+			$links[ sanitize_key( $k ) ] = array_values( array_filter( array_map( static fn( $x ) => preg_replace( '/\D/', '', (string) $x ), (array) $v ) ) );
+		}
 		$ignore  = ! empty( $_POST['ignore'] );
 		$restore = ! empty( $_POST['restore'] );
 		if ( ! empty( $_POST['clear'] ) ) {
@@ -670,25 +788,22 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 				++$count;
 				continue;
 			}
-			$pick = preg_replace( '/\D/', '', (string) ( $links[ $r['key'] ] ?? '' ) );
-			$hand = '' !== $pick && $pick !== $r['order'];
+			$picks = $links[ $r['key'] ] ?? array();
+			$auto  = $r['orders'] ?? ( '' !== $r['order'] ? array( $r['order'] ) : array() );
+			$hand  = $picks && $picks !== $auto;
 			if ( $hand ) {
-				if ( empty( $orders[ $pick ] ) || $orders[ $pick ]['paid'] ) {
-					continue;
-				}
-				$r['order'] = $pick;
-				$r['state'] = abs( $orders[ $pick ]['total'] - $r['amount'] ) < 0.005 ? 'guess' : 'amount';
-			} elseif ( ! in_array( $r['state'], array( 'match', 'amount', 'guess' ), true ) || empty( $orders[ $r['order'] ] ) ) {
+				$nums = $picks;
+			} elseif ( in_array( $r['state'], array( 'match', 'amount', 'guess', 'multi' ), true ) ) {
+				$nums = $auto;
+			} else {
 				continue;
 			}
-			$order = wc_get_order( $orders[ $r['order'] ]['id'] );
-			if ( ! $order || $order->is_paid() ) {
+			$ids = self::settle_set( $r, $nums, $orders, $hand ? 'Kopplad till fakturan för hand' : 'Godkänd' );
+			if ( ! $ids ) {
 				continue;
 			}
-			self::settle( $order, $r, $hand ? 'Kopplad till fakturan för hand' : 'Godkänd' );
-			$done[ $r['key'] ]                = $order->get_id();
-			$orders[ $r['order'] ]['paid']    = true;
-			++$count;
+			$done[ $r['key'] ] = $ids[0];
+			$count            += count( $ids );
 		}
 		update_option( self::DONE, $done, false );
 		if ( $restore ) {
@@ -705,20 +820,28 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 		if ( ! in_array( $r['state'], array( 'amount', 'guess', 'none', 'unknown', 'paid', 'void' ), true ) || ! $cands ) {
 			return '';
 		}
-		$suggest = 'guess' === $r['state'] ? $r['order'] : ( in_array( $r['state'], array( 'none', 'unknown', 'paid', 'void' ), true ) ? self::suggest( $r['payer'], $r['amount'], $cands ) : '' );
-		$opts    = '<option value="">' . ( 'amount' === $r['state'] ? 'Behåll ' . esc_html( self::reference( $r['order'] ) ) : 'Välj faktura …' ) . '</option>';
+		if ( 'guess' === $r['state'] ) {
+			$suggest = array( $r['order'] );
+		} elseif ( in_array( $r['state'], array( 'none', 'unknown', 'paid', 'void' ), true ) ) {
+			$suggest = self::suggest_set( $r['payer'], $r['amount'], $cands );
+		} else {
+			$suggest = array();
+		}
+		$opts = '';
 		foreach ( $cands as $n => $c ) {
+			$is    = in_array( (string) $n, $suggest, true );
 			$opts .= sprintf(
 				'<option value="%s"%s>%s, %s, %s kr%s</option>',
 				esc_attr( $n ),
-				selected( (string) $n, $suggest, false ),
+				$is ? ' selected' : '',
 				esc_html( self::reference( $n ) ),
 				esc_html( $c['name'] ),
 				esc_html( self::kr( $c['total'] ) ),
-				(string) $n === $suggest ? ' (förslag)' : ''
+				$is ? ' (förslag)' : ''
 			);
 		}
-		return sprintf( '<br><select name="link[%s]" style="max-width:20em;margin-top:4px" aria-label="Koppla till faktura">%s</select>', esc_attr( $r['key'] ), $opts );
+		$hint = 'amount' === $r['state'] ? 'Inget valt = ' . implode( ', ', array_map( array( __CLASS__, 'reference' ), $r['orders'] ?? array( $r['order'] ) ) ) . '. ' : '';
+		return sprintf( '<br><select multiple name="link[%s][]" size="%d" style="max-width:22em;margin-top:4px" aria-label="Koppla till fakturor">%s</select><br><small>%sVälj en eller flera fakturor (Ctrl eller Cmd för flera).</small>', esc_attr( $r['key'] ), min( 4, max( 2, count( $cands ) ) ), $opts, esc_html( $hint ) );
 	}
 
 	public static function page() {
@@ -729,6 +852,7 @@ tfoot td{font-weight:700;font-size:17px;border-bottom:none}
 		$orders = self::invoice_orders();
 		$labels = array(
 			'match'   => array( 'Stämmer', '#00a32a' ),
+			'multi'   => array( 'Flera fakturor', '#00a32a' ),
 			'amount'  => array( 'Fel belopp', '#dba617' ),
 			'guess'   => array( 'Förslag', '#dba617' ),
 			'paid'    => array( 'Betald två gånger', '#d63638' ),
