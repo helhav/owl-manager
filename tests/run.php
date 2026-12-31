@@ -113,6 +113,9 @@ check( '2027-02-06 11:45' === $times[2]['start_at'], 'avrundas uppåt till 5 min
 check( '2027-02-06 08:50' === OWLM_Schedule::parade_at( '2027-02-06 09:00:00', array( 'parade_before' => 10 ) ), 'defilering 10 minuter före en handskriven starttid' );
 $t15 = OWLM_Schedule::plan_times( array( 6 ), array_merge( $gs, array( 'parade_before' => 15 ) ) );
 check( '2027-02-06 09:15' === $t15[0]['start_at'], 'tiden mellan defilering och start går att ställa' );
+check( '2027-02-06 08:00' === OWLM_Schedule::follow_weighin( '2027-02-06 09:10:00', '2027-02-06 07:10:00', '2027-02-06 10:00', '2027-02-06 07:10' ), 'invägningen följer med när starttiden ändras för hand' );
+check( '2027-02-06 06:40' === OWLM_Schedule::follow_weighin( '2027-02-06 09:10:00', '2027-02-06 07:10:00', '2027-02-06 08:40', '2027-02-06 07:10' ), 'även bakåt' );
+check( '2027-02-06 07:30' === OWLM_Schedule::follow_weighin( '2027-02-06 09:10:00', '2027-02-06 07:10:00', '2027-02-06 10:00', '2027-02-06 07:30' ), 'en invägning som ändrats för hand ligger kvar' );
 $up = OWLM_Schedule::upgrade_settings( array( 'pause' => 10, 'minutes_per_lifter' => 8 ) );
 check( ! isset( $up['pause'] ) && 8 === $up['minutes_per_lifter'] && 10 === $up['parade_before'], 'gammal paus i sparade inställningar räknas inte längre' );
 check( '' === OWLM_Schedule::plan_times( array( 5 ), array_merge( $gs, array( 'first_start' => '' ) ) )[0]['start_at'], 'utan starttid blir tiderna tomma' );

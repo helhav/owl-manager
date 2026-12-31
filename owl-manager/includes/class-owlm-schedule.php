@@ -489,11 +489,33 @@ class OWLM_Schedule {
 	 *
 	 * @return array Gruppernas id i samma ordning.
 	 */
+	/**
+	 * När starttiden ändras för hand men invägningen inte rörs flyttas invägningen lika mycket.
+	 *
+	 * @return string Invägningstid 'Y-m-d H:i' eller tom sträng.
+	 */
+	public static function follow_weighin( $old_start, $old_weighin, $new_start, $new_weighin ) {
+		$old_start   = self::clean_datetime( $old_start );
+		$old_weighin = self::clean_datetime( $old_weighin );
+		$new_start   = self::clean_datetime( $new_start );
+		$new_weighin = self::clean_datetime( $new_weighin );
+		if ( '' === $old_start || '' === $new_start || '' === $old_weighin || $new_weighin !== $old_weighin || $old_start === $new_start ) {
+			return $new_weighin;
+		}
+		$tz   = new DateTimeZone( 'UTC' );
+		$diff = ( new DateTimeImmutable( $new_start, $tz ) )->getTimestamp() - ( new DateTimeImmutable( $old_start, $tz ) )->getTimestamp();
+		return ( new DateTimeImmutable( $old_weighin, $tz ) )->modify( ( $diff >= 0 ? '+' : '' ) . (int) ( $diff / 60 ) . ' minutes' )->format( 'Y-m-d H:i' );
+	}
+
 	public static function save_sessions( $competition_id, array $rows ) {
 		global $wpdb;
 		$t        = OWLM_Install::tables();
 		$now      = current_time( 'mysql' );
-		$existing = array_map( 'intval', wp_list_pluck( self::sessions( $competition_id ), 'id' ) );
+		$before   = array();
+		foreach ( self::sessions( $competition_id ) as $x ) {
+			$before[ (int) $x->id ] = $x;
+		}
+		$existing = array_keys( $before );
 		$ids      = array();
 		foreach ( array_values( $rows ) as $order => $r ) {
 			$data = array(
@@ -512,6 +534,9 @@ class OWLM_Schedule {
 				continue;
 			}
 			$id = (int) ( $r['id'] ?? 0 );
+			if ( $id && isset( $before[ $id ] ) ) {
+				$data['weighin_at'] = self::follow_weighin( (string) $before[ $id ]->start_at, (string) $before[ $id ]->weighin_at, (string) $data['start_at'], (string) $data['weighin_at'] ) ?: null;
+			}
 			if ( $id && in_array( $id, $existing, true ) ) {
 				$wpdb->update( $t['sessions'], $data, array( 'id' => $id, 'competition_id' => $competition_id ) );
 			} else {

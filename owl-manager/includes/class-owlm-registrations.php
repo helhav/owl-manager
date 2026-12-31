@@ -50,14 +50,43 @@ class OWLM_Registrations {
 		global $wpdb;
 		$t = OWLM_Install::tables();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t['lifters']} WHERE entry_id = %d ORDER BY sort_order ASC, id ASC", $entry_id ) );
+		return self::with_entry_club( (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t['lifters']} WHERE entry_id = %d ORDER BY sort_order ASC, id ASC", $entry_id ) ) );
 	}
 
 	public static function lifters_for_competition( $competition_id ) {
 		global $wpdb;
-		$t = OWLM_Install::tables();
+		$t    = OWLM_Install::tables();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t['lifters']} WHERE competition_id = %d ORDER BY club ASC, last_name ASC, first_name ASC", $competition_id ) );
+		$rows = self::with_entry_club( (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t['lifters']} WHERE competition_id = %d ORDER BY club ASC, last_name ASC, first_name ASC", $competition_id ) ) );
+		usort( $rows, static fn( $a, $b ) => array( $a->club, $a->last_name, $a->first_name ) <=> array( $b->club, $b->last_name, $b->first_name ) );
+		return $rows;
+	}
+
+	/**
+	 * Lyftare med tom förening hör till anmälans förening ("Tomt = samma som anmälan").
+	 * Rättar även rader som sparades tomma före 0.33.1.
+	 */
+	public static function with_entry_club( array $rows ) {
+		$missing = array();
+		foreach ( $rows as $r ) {
+			if ( '' === trim( (string) ( $r->club ?? '' ) ) && ! empty( $r->entry_id ) ) {
+				$missing[ (int) $r->entry_id ] = true;
+			}
+		}
+		if ( ! $missing ) {
+			return $rows;
+		}
+		$clubs = array();
+		foreach ( array_keys( $missing ) as $eid ) {
+			$e             = self::get_entry_by_id( $eid );
+			$clubs[ $eid ] = $e ? (string) $e->club : '';
+		}
+		foreach ( $rows as $r ) {
+			if ( '' === trim( (string) ( $r->club ?? '' ) ) && ! empty( $clubs[ (int) ( $r->entry_id ?? 0 ) ] ) ) {
+				$r->club = $clubs[ (int) $r->entry_id ];
+			}
+		}
+		return $rows;
 	}
 
 	public static function count_lifters( $competition_id ) {
@@ -512,6 +541,13 @@ class OWLM_Registrations {
 	 * @return int Lyftarens id.
 	 */
 	public static function save_lifter_row( $entry_id, $competition_id, array $data, $id = 0 ) {
+		if ( array_key_exists( 'club', $data ) && '' === trim( (string) $data['club'] ) ) {
+			$entry = self::get_entry_by_id( $entry_id );
+			if ( $entry && '' !== (string) $entry->club ) {
+				$data['club']     = $entry->club;
+				$data['district'] = ( $data['district'] ?? '' ) ? $data['district'] : (string) ( $entry->district ?? '' );
+			}
+		}
 		return self::save_row( 'lifters', self::LIFTER_FIELDS, $entry_id, $competition_id, $data, $id );
 	}
 
