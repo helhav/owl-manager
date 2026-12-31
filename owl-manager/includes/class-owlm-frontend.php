@@ -330,7 +330,7 @@ class OWLM_Frontend {
 		if ( $full ) {
 			echo '<span class="owlm-badge owlm-badge--full">Fullt</span>';
 		} else {
-			echo $open ? '<span class="owlm-badge owlm-badge--ok">Öppen</span>' : '<span class="owlm-badge owlm-badge--muted">Stängd för ändringar</span>';
+			echo $open ? '<span class="owlm-badge owlm-badge--ok">Öppen</span>' : '<span class="owlm-badge owlm-badge--muted">' . ( OWLM_Competitions::deadline_passed( $c ) ? 'Anmälan stängd' : 'Stängd för ändringar' ) . '</span>';
 		}
 		echo '</p>';
 		if ( $open && null !== $left ) {
@@ -428,7 +428,7 @@ class OWLM_Frontend {
 			<?php endif; ?>
 
 			<?php if ( ! $open ) : ?>
-				<p class="owlm-notice">Anmälan är stängd för ändringar. Kontakta arrangören om något behöver rättas.</p>
+				<p class="owlm-notice"><?php echo OWLM_Competitions::deadline_passed( $c ) ? 'Sista anmälningsdagen har passerat, så anmälan är stängd.' : 'Anmälan är stängd för ändringar.'; ?> Kontakta arrangören om något behöver rättas.</p>
 			<?php endif; ?>
 
 			<form method="post" class="owlm-form" novalidate data-paid="<?php echo (int) ( $paid + $invoiced ); ?>">
@@ -1465,6 +1465,7 @@ class OWLM_Frontend {
 		$sim              = $c;
 		$sim['published'] = true;
 		$sim['status']    = OWLM_Data::STATUS_OPEN;
+		$sim['deadline']  = '';
 
 		self::enqueue( $sim );
 		ob_start();

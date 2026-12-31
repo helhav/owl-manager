@@ -184,6 +184,9 @@ class OWLM_Shortcuts {
 			}
 			++$shown;
 			$state = $c['published'] ? ( $short[ $c['status'] ] ?? ( $statuses[ $c['status'] ] ?? '' ) ) : 'Utkast';
+			if ( $c['published'] && OWLM_Data::STATUS_OPEN === $c['status'] && OWLM_Competitions::deadline_passed( $c, $today ) ) {
+				$state = 'Stängd, sista dagen passerad';
+			}
 			$clubs = count( OWLM_Registrations::entries_for_competition( $c['id'] ) );
 			printf(
 				'<tr><td><strong>%1$s</strong><br><small>%2$s</small><div class="row-actions visible"><a href="%3$s" target="_blank" rel="noopener">Förhandsgranska</a> | <a href="%4$s">Ändra</a> | <a href="%5$s">Anmälda</a> | <a href="%6$s">Körschema</a></div></td><td>%7$s</td><td style="text-align:right">%8$d<br><small>%9$d %10$s</small></td></tr>',

@@ -91,7 +91,7 @@ class OWLM_Entries_Admin {
 				$key = 'Avslutade';
 			} elseif ( ! $c['published'] || OWLM_Data::STATUS_HIDDEN === $c['status'] ) {
 				$key = 'Dolda';
-			} elseif ( OWLM_Data::STATUS_OPEN === $c['status'] ) {
+			} elseif ( OWLM_Data::STATUS_OPEN === $c['status'] && ! OWLM_Competitions::deadline_passed( $c, $today ) ) {
 				$key = 'Öppna för anmälan';
 			} else {
 				$key = 'Kommande';

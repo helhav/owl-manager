@@ -175,7 +175,23 @@ class OWLM_Competitions {
 	}
 
 	public static function is_open( array $c ) {
-		return $c['published'] && OWLM_Data::STATUS_OPEN === $c['status'] && self::test_allowed( $c );
+		return $c['published'] && OWLM_Data::STATUS_OPEN === $c['status'] && ! self::deadline_passed( $c ) && self::test_allowed( $c );
+	}
+
+	/**
+	 * Sant från midnatt efter sista anmälningsdagen, i sajtens tidszon.
+	 * Då stängs anmälan av sig själv, utan att statusen ändras.
+	 *
+	 * @param array       $c     Tävlingen.
+	 * @param string|null $today Y-m-d, för test. Annars dagens datum på sajten.
+	 */
+	public static function deadline_passed( array $c, $today = null ) {
+		$deadline = (string) ( $c['deadline'] ?? '' );
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $deadline ) ) {
+			return false;
+		}
+		$today = null === $today ? current_time( 'Y-m-d' ) : (string) $today;
+		return $today > $deadline;
 	}
 
 	public static function is_visible( array $c ) {
@@ -283,7 +299,7 @@ class OWLM_Competitions {
 				<th><label for="owlm_deadline">Sista anmälningsdag</label></th>
 				<td>
 					<input type="date" name="owlm[deadline]" id="owlm_deadline" value="<?php echo esc_attr( $c['deadline'] ); ?>">
-					<p class="description">Visas för föreningarna. Anmälan stängs bara när du själv väljer Låst ovan.</p>
+					<p class="description">Anmälan stängs automatiskt vid midnatt efter den här dagen. Lämna tomt om du vill stänga själv med Låst ovan.</p>
 				</td>
 			</tr>
 			<tr>

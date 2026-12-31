@@ -5,7 +5,7 @@ WordPress-plugin för tävlingsanmälan i tyngdlyftning. Föreningar anmäler ly
 ## Funktioner
 
 - Flera tävlingar öppna samtidigt, t.ex. hela serien för förbokning.
-- Per tävling: typ, viktläge (viktklasser, ingen viktklass, ungdom, får väga över), pris per lyftare, sista anmälningsdag, maxantal och domarrabatt. Arrangören öppnar och låser ändringar själv.
+- Per tävling: typ, viktläge (viktklasser, ingen viktklass, ungdom, får väga över), pris per lyftare, sista anmälningsdag, maxantal och domarrabatt. Arrangören öppnar och låser ändringar själv, och anmälan stängs automatiskt vid midnatt (sajtens tidszon) efter sista anmälningsdagen. Föreningarna kan fortfarande se sin anmälan och betala det som redan är anmält.
 - Föreningen loggar in, kryssar i vilka lag den betalat för och anmäler lyftare med licensnummer, startvikter, tävlingspers och coach.
 - Licensnumret slås upp i STF:s licenslista medan man skriver. Utan licens går det att kryssa i "Licens beställd", lyftaren flaggas då.
 - Domare anmäls kostnadsfritt och kontrolleras mot domarregistret. Lyftare som också dömer kan ge rabatt.

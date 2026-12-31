@@ -449,6 +449,14 @@ check( 1 === OWLM_WooCommerce::slots_to_remove( 3, false, -1, 250, 250 ), 'åter
 check( 2 === OWLM_WooCommerce::slots_to_remove( 3, false, 0, 500, 250 ), 'återbetalt belopp räknas om till platser' );
 check( 0 === OWLM_WooCommerce::slots_to_remove( 3, false, 0, 100, 250 ), 'del av en plats tar inte bort någon' );
 
+echo "\nSista anmälningsdag\n";
+$dl = array( 'deadline' => '2027-01-30', 'published' => true, 'status' => 'open' );
+check( ! OWLM_Competitions::deadline_passed( $dl, '2027-01-30' ), 'öppen hela sista dagen' );
+check( OWLM_Competitions::deadline_passed( $dl, '2027-01-31' ), 'stängd från midnatt efter sista dagen' );
+check( ! OWLM_Competitions::deadline_passed( array( 'deadline' => '' ), '2030-01-01' ), 'utan sista dag stängs inget' );
+$gd = OWLM_Entries_Admin::group_competitions( array( array( 'id' => 9, 'title' => 'X', 'date' => '2027-03-01', 'status' => 'open', 'published' => true, 'deadline' => '2027-01-30' ) ), '2027-02-01' );
+check( isset( $gd['Kommande'] ) && 9 === $gd['Kommande'][0]['id'], 'passerad sista dag räknas inte som öppen i Anmälda' );
+
 echo "\nTävlingar i Anmälda\n";
 $mk = static function ( $id, $title, $date, $status, $pub = true ) {
 	return array( 'id' => $id, 'title' => $title, 'date' => $date, 'status' => $status, 'published' => $pub );
