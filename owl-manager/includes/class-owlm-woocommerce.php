@@ -22,6 +22,8 @@ class OWLM_WooCommerce {
 		add_filter( 'woocommerce_cart_item_quantity', array( __CLASS__, 'fixed_quantity' ), 10, 3 );
 		add_action( 'woocommerce_checkout_create_order_line_item', array( __CLASS__, 'line_item_meta' ), 10, 3 );
 		add_action( 'woocommerce_checkout_create_order', array( __CLASS__, 'order_meta' ) );
+		// Blockkassan (Store API) kör inte woocommerce_checkout_create_order.
+		add_action( 'woocommerce_store_api_checkout_update_order_meta', array( __CLASS__, 'order_meta' ) );
 		add_action( 'woocommerce_order_status_processing', array( __CLASS__, 'apply_order' ) );
 		add_action( 'woocommerce_order_status_completed', array( __CLASS__, 'apply_order' ) );
 		add_action( 'woocommerce_thankyou', array( __CLASS__, 'thankyou_link' ), 5 );
@@ -284,6 +286,9 @@ class OWLM_WooCommerce {
 
 	public static function order_meta( $order ) {
 		$discounts = array();
+		if ( ! WC()->cart || ! WC()->session ) {
+			return;
+		}
 		foreach ( WC()->cart->get_cart() as $item ) {
 			if ( ! empty( $item['owlm_entry'] ) ) {
 				$n = (int) WC()->session->get( 'owlm_judge_discounts_' . $item['owlm_entry'], 0 );
@@ -294,6 +299,9 @@ class OWLM_WooCommerce {
 		}
 		if ( $discounts ) {
 			$order->update_meta_data( '_owlm_judge_discounts', $discounts );
+		} else {
+			// Ett återanvänt utkast ska inte behålla en gammal rabatt.
+			$order->delete_meta_data( '_owlm_judge_discounts' );
 		}
 	}
 
