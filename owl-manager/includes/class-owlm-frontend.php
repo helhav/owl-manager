@@ -429,6 +429,12 @@ class OWLM_Frontend {
 
 			<?php if ( ! $open ) : ?>
 				<p class="owlm-notice"><?php echo OWLM_Competitions::deadline_passed( $c ) ? 'Sista anmälningsdagen har passerat, så anmälan är stängd.' : 'Anmälan är stängd för ändringar.'; ?> Kontakta arrangören om något behöver rättas.</p>
+				<?php
+				$owed = $entry ? max( 0, count( $lifters ) - $paid - $invoiced ) : 0;
+				if ( $owed > 0 && $c['price'] > 0 && OWLM_WooCommerce::active() && ! self::$preview ) :
+					?>
+				<p><a class="owlm-btn owlm-btn--primary owlm-btn--pay" href="<?php echo esc_url( OWLM_Account::pay_url( $entry ) ); ?>">Betala <?php echo (int) $owed; ?> <?php echo 1 === $owed ? 'obetald plats' : 'obetalda platser'; ?></a></p>
+				<?php endif; ?>
 			<?php endif; ?>
 
 			<form method="post" class="owlm-form" novalidate data-paid="<?php echo (int) ( $paid + $invoiced ); ?>">
