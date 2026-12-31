@@ -560,6 +560,18 @@ $mr = OWLM_Plusgiro::classify(
 );
 check( 'multi' === $mr[0]['state'] && $mr[0]['select'] && array( '960', '961' ) === $mr[0]['orders'], 'en inbetalning för två fakturor stämmer' );
 check( 'amount' === $mr[1]['state'] && ! $mr[1]['select'], 'två fakturor med fel summa granskas' );
+$mo2 = array( '27' => array( 'id' => 27, 'total' => 250.0, 'paid' => false ), '2' => array( 'id' => 2, 'total' => 500.0, 'paid' => false ), '25' => array( 'id' => 25, 'total' => 100.0, 'paid' => true ), '26' => array( 'id' => 26, 'total' => 150.0, 'paid' => true ) );
+$mr2 = OWLM_Plusgiro::classify(
+	array(
+		array( 'key' => 'n1', 'date' => '2026-12-22', 'amount' => 250.0, 'payer' => 'A', 'message' => 'ANM-27, 2 lyftare' ),
+		array( 'key' => 'n2', 'date' => '2026-12-22', 'amount' => 250.0, 'payer' => 'A', 'message' => 'ANM-27, 3 lyftare' ),
+		array( 'key' => 'n3', 'date' => '2026-12-22', 'amount' => 250.0, 'payer' => 'A', 'message' => 'ANM-25 och 26' ),
+	),
+	$mo2,
+	array()
+);
+check( 'match' === $mr2[0]['state'] && 'match' === $mr2[1]['state'], 'antal lyftare efter fakturanumret blir inte en faktura till' );
+check( 'paid' === $mr2[2]['state'] && str_contains( $mr2[2]['note'], 'tillbaka' ), 'två redan betalda fakturor flaggas som dubbel betalning' );
 $sc = array(
 	'970' => array( 'total' => 300.0, 'name' => 'Testklubben AK', 'paid' => false ),
 	'971' => array( 'total' => 200.0, 'name' => 'Testklubben AK', 'paid' => false ),

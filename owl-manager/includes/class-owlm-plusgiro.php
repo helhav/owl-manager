@@ -85,11 +85,11 @@ class OWLM_Plusgiro {
 	}
 
 	/** Alla fakturanummer i ett meddelande, i ordning och utan dubbletter. */
-	public static function find_references( $text ) {
+	public static function find_references( $text, $strict = false ) {
 		preg_match_all( '/(?<![A-Za-zÅÄÖåäö])' . self::PREFIX . '\s*[-–:.]?\s*(\d{1,10})(?!\d)/iu', (string) $text, $m );
 		$refs = array_values( array_unique( array_map( static fn( $n ) => ltrim( $n, '0' ), $m[1] ) ) );
 		// "ANM-12 och 13", "ANM-12, 13": tal direkt efter ett fakturanummer räknas också.
-		if ( $refs && preg_match( '/' . self::PREFIX . '\s*[-–:.]?\s*\d{1,10}((?:\s*(?:,|och|&|\+|\/)\s*\d{1,10})+)/iu', (string) $text, $more ) ) {
+		if ( ! $strict && $refs && preg_match( '/' . self::PREFIX . '\s*[-–:.]?\s*\d{1,10}((?:\s*(?:,|och|&|\+|\/)\s*\d{1,10})+)/iu', (string) $text, $more ) ) {
 			preg_match_all( '/\d{1,10}/', $more[1], $n );
 			$refs = array_values( array_unique( array_merge( $refs, array_map( static fn( $x ) => ltrim( $x, '0' ), $n[0] ) ) ) );
 		}
@@ -228,8 +228,15 @@ class OWLM_Plusgiro {
 				$r['state'] = 'out';
 				$r['note']  = 'Utbetalning';
 			} else {
-				$refs = self::find_references( $r['message'] );
-				$ref  = $refs ? $refs[0] : '';
+				// Nummer med ANM framför räknas alltid. Tal efter ett ANM-nummer ("ANM-12 och 13")
+				// räknas bara om fakturan finns, så att "ANM-27, 2 lyftare" inte blir två fakturor.
+				$strict = self::find_references( $r['message'], true );
+				$refs   = array_values( array_unique( array_merge( $strict, array_filter( self::find_references( $r['message'] ), static fn( $x ) => isset( $orders[ $x ] ) ) ) ) );
+				$ref    = $refs ? $refs[0] : '';
+				// Stämmer beloppet med första fakturan räcker den.
+				if ( count( $refs ) > 1 && isset( $orders[ $ref ] ) && ! $orders[ $ref ]['paid'] && abs( $orders[ $ref ]['total'] - $r['amount'] ) < 0.005 ) {
+					$refs = array( $ref );
+				}
 				if ( count( $refs ) > 1 ) {
 					$r['order']  = $ref;
 					$r['orders'] = $refs;
@@ -244,8 +251,14 @@ class OWLM_Plusgiro {
 							$sum += $orders[ $x ]['total'];
 						}
 					}
-					$list = implode( ', ', array_map( array( __CLASS__, 'reference' ), $refs ) );
-					if ( '' === $problem && abs( $sum - $r['amount'] ) < 0.005 ) {
+					$list   = implode( ', ', array_map( array( __CLASS__, 'reference' ), $refs ) );
+					$closed = array_filter( $refs, static fn( $x ) => isset( $orders[ $x ] ) && $orders[ $x ]['paid'] );
+					$void   = array_filter( $refs, static fn( $x ) => isset( $orders[ $x ] ) && ! empty( $orders[ $x ]['void'] ) );
+					if ( count( $closed ) === count( $refs ) ) {
+						// Alla fakturorna är redan betalda eller makulerade: pengarna ska tillbaka.
+						$r['state'] = count( $void ) === count( $refs ) ? 'void' : 'paid';
+						$r['note']  = sprintf( '%s är redan %s. Betala tillbaka %s kr till betalaren.', $list, 'void' === $r['state'] ? 'makulerade' : 'betalda, dubbel betalning', self::kr( $r['amount'] ) );
+					} elseif ( '' === $problem && abs( $sum - $r['amount'] ) < 0.005 ) {
 						$r['state']  = 'multi';
 						$r['select'] = true;
 						$r['note']   = 'Betalar ' . count( $refs ) . ' fakturor: ' . $list;
