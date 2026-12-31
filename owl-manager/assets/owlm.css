@@ -1,0 +1,293 @@
+/* Owl Manager – mobil först, ärver typsnitt och färger från temat. */
+.owlm {
+	--owlm-accent: var(--global-palette1, #1e6fd9);
+	--owlm-accent-ink: #fff;
+	--owlm-border: rgba(0, 0, 0, .12);
+	--owlm-muted: rgba(0, 0, 0, .6);
+	--owlm-bg: rgba(0, 0, 0, .025);
+	--owlm-ok: #1a7f37;
+	--owlm-warn: #9a6700;
+	--owlm-error: #b42318;
+	--owlm-radius: 10px;
+	max-width: 960px;
+	margin-inline: auto;
+}
+
+.owlm *, .owlm *::before, .owlm *::after { box-sizing: border-box; }
+
+.owlm-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.owlm-card { border: 1px solid var(--owlm-border); border-radius: var(--owlm-radius); padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: .4rem; }
+.owlm-card h3 { margin: 0; font-size: 1.15rem; }
+.owlm-card .owlm-btn { margin-top: auto; align-self: flex-start; }
+.owlm-meta { margin: 0; color: var(--owlm-muted); font-size: .92rem; }
+.owlm-tags { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0; }
+
+.owlm-badge { display: inline-block; font-size: .78rem; line-height: 1.4; padding: .1rem .55rem; border-radius: 999px; background: var(--owlm-bg); border: 1px solid var(--owlm-border); white-space: nowrap; }
+.owlm-badge--ok { color: var(--owlm-ok); border-color: currentColor; background: transparent; }
+.owlm-badge--warn { color: var(--owlm-warn); border-color: currentColor; background: transparent; }
+.owlm-badge--muted { color: var(--owlm-muted); }
+.owlm-badge--full { color: #b32d2e; border-color: currentColor; background: transparent; }
+.owlm-spots { margin: .3em 0 .6em; font-size: .9em; color: var(--owlm-muted); }
+.owlm-spots--few { color: #9a6700; font-weight: 600; }
+.owlm-spots--full { color: #b32d2e; font-weight: 600; }
+
+.owlm-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 44px; padding: .55rem 1.1rem; border-radius: 8px; border: 1px solid var(--owlm-border); background: #fff; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.owlm-btn:hover { border-color: var(--owlm-accent); }
+.owlm-btn--primary { background: var(--owlm-accent); color: var(--owlm-accent-ink); border-color: var(--owlm-accent); }
+.owlm-btn--primary:hover { filter: brightness(1.08); }
+.owlm-btn[disabled] { opacity: .6; cursor: progress; }
+.owlm-icon { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--owlm-border); background: transparent; cursor: pointer; margin-left: auto; color: var(--owlm-muted); }
+.owlm-icon:hover { color: var(--owlm-error); border-color: currentColor; }
+
+.owlm-head h2 { margin-bottom: .2rem; }
+.owlm-back { text-decoration: none; font-size: .92rem; }
+.owlm-desc { margin-top: .6rem; }
+
+.owlm-section { border: 1px solid var(--owlm-border); border-radius: var(--owlm-radius); padding: 1rem; margin: 0 0 1rem; min-width: 0; }
+.owlm-section legend { font-weight: 700; padding: 0 .4rem; }
+.owlm-hint { margin: 0 0 .8rem; color: var(--owlm-muted); font-size: .92rem; }
+
+.owlm-form label { display: flex; flex-direction: column; gap: .25rem; font-size: .88rem; font-weight: 600; }
+.owlm-form input[type=text], .owlm-form input[type=tel], .owlm-form input[type=email], .owlm-form input[type=date], .owlm-form input[type=number], .owlm-form select, .owlm-form textarea {
+	width: 100%; min-height: 44px; padding: .5rem .65rem; font: inherit; font-weight: 400; font-size: 16px; /* 16px hindrar zoom i iOS */
+	border: 1px solid var(--owlm-border); border-radius: 8px; background: #fff; color: inherit;
+}
+.owlm-form input:focus, .owlm-form select:focus, .owlm-form textarea:focus { outline: 2px solid var(--owlm-accent); outline-offset: 1px; border-color: transparent; }
+.owlm-form [disabled] { background: var(--owlm-bg); }
+.owlm-form output { min-height: 44px; display: flex; align-items: center; font-size: 1.15rem; font-weight: 700; }
+
+.owlm-grid { display: grid; gap: .75rem; grid-template-columns: 1fr; margin-bottom: .75rem; }
+.owlm-grid--kg { grid-template-columns: repeat(3, 1fr); }
+
+.owlm-check { flex-direction: row !important; align-items: center; gap: .5rem !important; font-weight: 400 !important; font-size: .95rem !important; min-height: 44px; }
+.owlm-check input { width: 20px; height: 20px; margin: 0; flex: none; }
+.owlm-check--inline { align-self: end; }
+.owlm-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 1rem; }
+
+.owlm-lifters { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .9rem; }
+.owlm-lifter { border: 1px solid var(--owlm-border); border-radius: var(--owlm-radius); padding: .9rem; background: var(--owlm-bg); }
+.owlm-lifter__head { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; min-height: 36px; flex-wrap: wrap; }
+.owlm-lifter__no { font-weight: 700; color: var(--owlm-muted); }
+.owlm-lifter__name { font-weight: 700; }
+
+.owlm-license-msg { font-weight: 400; font-size: .82rem; min-height: 1em; }
+.owlm-license-msg--ok { color: var(--owlm-ok); }
+.owlm-license-msg--warn { color: var(--owlm-warn); }
+
+.owlm-pb { margin: .2rem 0 .6rem; }
+.owlm-pb summary { cursor: pointer; font-weight: 600; font-size: .92rem; min-height: 36px; display: flex; align-items: center; }
+.owlm-pb[open] summary { margin-bottom: .5rem; }
+
+.owlm-summary { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; padding: .8rem 1rem; margin: 0 -.25rem; background: #fff; border: 1px solid var(--owlm-border); border-radius: var(--owlm-radius); box-shadow: 0 -4px 18px rgba(0, 0, 0, .08); }
+.owlm-summary > div { flex: 1 1 220px; }
+.owlm-summary [data-owlm-due] { display: block; font-weight: 700; }
+.owlm-summary .owlm-btn { flex: 1 1 100%; }
+
+.owlm-msg { border-radius: var(--owlm-radius); padding: .8rem 1rem; margin: 0 0 1rem; border: 1px solid currentColor; }
+.owlm-msg ul { margin: 0; padding-left: 1.1rem; }
+.owlm-msg--error { color: var(--owlm-error); background: #fef3f2; }
+.owlm-msg--ok { color: var(--owlm-ok); background: #effaf1; }
+.owlm-notice { padding: .8rem 1rem; border-radius: var(--owlm-radius); background: var(--owlm-bg); border: 1px solid var(--owlm-border); }
+.owlm-empty { color: var(--owlm-muted); }
+
+.owlm-profile { margin-top: 2rem; }
+.owlm-profile h3 { margin-top: 0; }
+.owlm-logo { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.owlm-logo img { width: 72px; height: 72px; object-fit: contain; border-radius: 8px; border: 1px solid var(--owlm-border); background: #fff; }
+
+@media (min-width: 640px) {
+	.owlm-grid { grid-template-columns: repeat(2, 1fr); }
+	.owlm-grid--kg { grid-template-columns: repeat(3, minmax(0, 160px)); }
+	.owlm-summary .owlm-btn { flex: 0 0 auto; }
+}
+@media (min-width: 900px) {
+	.owlm-grid { grid-template-columns: repeat(4, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+	.owlm-btn, .owlm-icon { transition: border-color .15s, filter .15s, color .15s; }
+}
+
+.owlm-whatsapp { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .9rem 1rem; margin: 0 0 1rem; border-radius: var(--owlm-radius); background: #effaf1; border: 1px solid #25d366; }
+.owlm-whatsapp p { margin: 0; flex: 1 1 240px; }
+.owlm-btn--whatsapp { background: #25d366; border-color: #25d366; color: #0b2e13; }
+
+.owlm-schedule-box { border-top: 1px solid var(--owlm-border); padding-top: .5rem; margin-top: .3rem; }
+.owlm-schedule-box summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.owlm-schedule-list { margin: .3rem 0 .6rem 1.1rem; padding: 0; font-size: .95rem; }
+.owlm-schedule-list li { margin-bottom: .25rem; }
+
+/* Inloggning och konto på anmälningssidan */
+.owlm-bar { margin: 0 0 1rem; font-size: .95rem; color: var(--owlm-muted); }
+.owlm-bar a { font-weight: 600; }
+.owlm-auth { max-width: 460px; border: 1px solid var(--owlm-border); border-radius: 12px; padding: 1.5rem; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+.owlm-auth .owlm-notice { margin: 0 0 1.25rem; padding: 0; background: none; border: 0; line-height: 1.5; }
+.owlm-tabs { display: flex; gap: .25rem; margin: 0 0 1.5rem; border-bottom: 1px solid var(--owlm-border); }
+.owlm-tab { flex: 1; min-height: 44px; padding: .5rem .75rem; font: inherit; font-weight: 600; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--owlm-muted); cursor: pointer; }
+.owlm-tab[aria-selected="true"] { color: inherit; border-bottom-color: var(--owlm-accent); }
+.owlm-auth-fields { display: flex; flex-direction: column; gap: 1.1rem; }
+.owlm .owlm-auth-fields label:not(.owlm-check) { display: flex; flex-direction: column; gap: .4rem; width: 100%; }
+.owlm .owlm-auth-fields input[type=text], .owlm .owlm-auth-fields input[type=password] { width: 100%; box-sizing: border-box; }
+.owlm .owlm-auth-fields .owlm-check { display: flex; flex-direction: row; align-items: center; gap: .5rem; font-weight: 400; }
+.owlm-auth-form input[type=password] { width: 100%; min-height: 44px; padding: .5rem .65rem; font: inherit; font-weight: 400; font-size: 16px; border: 1px solid var(--owlm-border); border-radius: 8px; background: #fff; color: inherit; }
+.owlm-auth-actions { display: flex; flex-direction: column; align-items: stretch; gap: .9rem; margin: 1.5rem 0 0; text-align: center; }
+.owlm-auth-actions .owlm-btn { width: 100%; min-height: 48px; font-size: 1rem; }
+.owlm-auth-lost { font-size: .92rem; }
+.owlm-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+@media (min-width: 640px) {
+	.owlm-grid--2 { grid-template-columns: 1fr 1fr; }
+}
+.owlm-club { display: grid; gap: .75rem; }
+.owlm-club [hidden] { display: none; }
+
+/* Förhandsvisning för administratören */
+.owlm-preview { background: #fff8c5; border: 1px solid #d4a72c; border-radius: var(--owlm-radius); padding: .8rem 1rem; margin: 0 0 1rem; }
+.owlm-preview__label { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--owlm-muted); margin: 1.2rem 0 .5rem; }
+
+/* Sök i licenslistan */
+.owlm-search { background: var(--owlm-bg); border: 1px dashed var(--owlm-border); border-radius: 8px; padding: .75rem; margin: 0 0 .75rem; }
+.owlm-search input[type=search] { width: 100%; min-height: 44px; padding: .5rem .65rem; font: inherit; font-size: 16px; border: 1px solid var(--owlm-border); border-radius: 8px; background: #fff; }
+.owlm-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.owlm-hit { width: 100%; min-height: 48px; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; text-align: left; padding: .5rem .75rem; font: inherit; background: #fff; border: 1px solid var(--owlm-border); border-radius: 8px; cursor: pointer; color: inherit; }
+.owlm-hit:hover, .owlm-hit:focus { border-color: var(--owlm-accent); outline: none; }
+.owlm-hit small { color: var(--owlm-muted); }
+.owlm-nohit { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 8px; padding: .75rem; margin-top: .5rem; }
+.owlm-nohit p { margin: 0 0 .6rem; }
+.owlm-nohit[hidden] { display: none; }
+.owlm [hidden] { display: none !important; }
+
+/* Lyftare som också är domare */
+.owlm-judgeq { background: #e8f1fc; border: 1px solid #6b9bd8; border-radius: 8px; padding: .75rem; margin-top: .75rem; }
+.owlm-judgeq p { margin: 0 0 .6rem; }
+.owlm-judgeq .owlm-btn { display: inline-block; width: auto; margin: .25rem .5rem 0 0; }
+.owlm-slot { border: 0; padding: 0; margin: .75rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+.owlm-slot legend { font-weight: 600; margin-bottom: .3rem; padding: 0; width: 100%; }
+.owlm-slot legend small { font-weight: 400; opacity: .75; }
+.owlm .owlm-slot label { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; font-weight: 400; margin: 0; }
+.owlm .owlm-slot input { width: auto; margin: 0; }
+.owlm-wide { display: block; margin-top: .75rem; }
+.owlm-wide input { width: 100%; }
+.owlm-diet { margin-top: .25rem; }
+
+/* Kompakt lista med sparade lyftare */
+.owlm-lifters:has(.owlm-lifter--compact) { gap: .5rem; }
+.owlm-lifter--compact { padding: .55rem .75rem .6rem; background: #fff; }
+.owlm-lifter--compact .owlm-lifter__head { margin-bottom: 0; min-height: 0; flex-wrap: nowrap; gap: .4rem; }
+.owlm-lifter--compact .owlm-lifter__name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.owlm-lifter--compact .owlm-badge { flex: none; }
+.owlm-lifter__edit { margin-left: auto; flex: none; }
+.owlm-lifter--compact .owlm-icon { flex: none; width: 34px; height: 34px; min-height: 34px; }
+.owlm-lifter__meta { margin: 0 0 .35rem; font-size: .8rem; color: var(--owlm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.owlm-lic { font-weight: 600; }
+.owlm-lic--ok { color: var(--owlm-ok); }
+.owlm-lic--warn { color: var(--owlm-warn); }
+.owlm-lifter--compact { min-width: 0; overflow: hidden; }
+.owlm-grid--compact { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .3rem; margin: 0; }
+.owlm .owlm-grid--compact label { font-size: .7rem; gap: .1rem; font-weight: 600; white-space: nowrap; }
+.owlm .owlm-grid--compact label { min-width: 0; }
+.owlm .owlm-grid--compact input { width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px; min-height: 36px; padding: .2rem .2rem; text-align: center; -moz-appearance: textfield; }
+.owlm .owlm-grid--compact input::-webkit-outer-spin-button, .owlm .owlm-grid--compact input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.owlm .owlm-grid--compact output { min-height: 36px; font-size: 1rem; justify-content: center; }
+.owlm-link { background: none; border: 0; padding: .3rem .2rem; font: inherit; font-size: .88rem; font-weight: 600; color: var(--owlm-accent); text-decoration: none; cursor: pointer; }
+.owlm-more { margin-top: .6rem; padding-top: .7rem; border-top: 1px solid var(--owlm-border); }
+@media (min-width: 640px) {
+	.owlm-lifter--compact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 1rem; align-items: center; }
+	.owlm-lifter--compact > .owlm-lifter__head { grid-column: 1; grid-row: 1; }
+	.owlm-lifter--compact > .owlm-lifter__meta { grid-column: 1; grid-row: 2; margin: 0; }
+	.owlm-lifter--compact > .owlm-grid--compact { grid-column: 2; grid-row: 1 / span 2; }
+	.owlm-lifter--compact > .owlm-more { grid-column: 1 / -1; }
+}
+
+/* Kort rad för den som dömer */
+.owlm-judgerow { margin-top: .4rem; }
+.owlm-judgerow--lifter { padding-top: .45rem; border-top: 1px dashed var(--owlm-border); }
+.owlm-judgerow__title { display: block; font-size: .75rem; font-weight: 700; color: var(--owlm-accent); margin-bottom: .15rem; }
+.owlm-grid--judge { grid-template-columns: 1fr 1fr; gap: .3rem .5rem; margin: 0; }
+.owlm-grid--judge label:last-child { grid-column: 1 / -1; }
+.owlm .owlm-grid--judge label { font-size: .7rem; gap: .1rem; min-width: 0; }
+.owlm .owlm-grid--judge select, .owlm .owlm-grid--judge input { min-height: 36px; padding: .2rem .4rem; font-size: 16px; width: 100%; min-width: 0; box-sizing: border-box; }
+@media (min-width: 640px) {
+	.owlm-grid--judge { grid-template-columns: 1fr 1fr 1.4fr; }
+	.owlm-grid--judge label:last-child { grid-column: auto; }
+	.owlm-lifter--compact > .owlm-judgerow { grid-column: 1 / -1; }
+}
+@media (min-width: 640px) {
+	.owlm-official.owlm-lifter--compact { display: block; }
+}
+.owlm .owlm-grid--judge select { padding-right: 1.6rem; text-overflow: ellipsis; }
+
+/* Hämta PB */
+.owlm-pbfetch { margin-top: .15rem; font-size: .85rem; }
+.owlm-pbfetch small { color: var(--owlm-muted); }
+.owlm-pb-all { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: 0 0 .8rem; }
+.owlm-pb-all small { color: var(--owlm-muted); }
+.owlm .owlm-filled { background: #eef6ee; border-color: var(--owlm-ok); }
+.owlm-suggest { margin: .2rem 0 .1rem; padding: .35rem .55rem; font-size: .85rem; background: #f1f6fd; border-radius: 6px; }
+.owlm-suggest .owlm-link { padding: 0 .2rem; }
+
+/* Översikt över anmälda */
+.owlm-overview-link { margin: 0 0 1rem; }
+.owlm-overview-sum { font-size: 1.05rem; margin: 0 0 .6rem; }
+.owlm-clubcount { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .3rem .9rem; }
+.owlm-clubcount li { display: flex; justify-content: space-between; gap: .5rem; padding: .35rem .6rem; background: var(--owlm-bg); border-radius: 6px; font-size: .92rem; }
+.owlm-overview h3 { margin: 1.2rem 0 .5rem; }
+.owlm-overview h3 small { font-weight: 400; color: var(--owlm-muted); }
+.owlm-tablewrap { overflow-x: auto; }
+.owlm-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.owlm-table th { text-align: left; font-size: .78rem; color: var(--owlm-muted); font-weight: 600; padding: .35rem .4rem; border-bottom: 1px solid var(--owlm-border); white-space: nowrap; }
+.owlm-table td { padding: .45rem .4rem; border-bottom: 1px solid var(--owlm-border); vertical-align: top; }
+.owlm-table td:nth-child(n+2), .owlm-table th:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.owlm-table td small { color: var(--owlm-muted); }
+.owlm-table .owlm-pbcell { color: var(--owlm-muted); font-size: .82rem; }
+.owlm-sortbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .6rem; font-size: .88rem; }
+.owlm-sortbar span { color: var(--owlm-muted); margin-right: .2rem; }
+.owlm-sortbar button { font: inherit; font-size: .85rem; padding: .3rem .7rem; min-height: 34px; border: 1px solid var(--owlm-border); border-radius: 999px; background: #fff; color: inherit; cursor: pointer; }
+.owlm-sortbar button[aria-pressed="true"] { background: var(--owlm-accent); border-color: var(--owlm-accent); color: #fff; }
+.owlm-table tr.owlm-band td { background: #eef4fc; }
+.owlm-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; }
+
+/* Rekordhållare i översikten */
+.owlm-rec { display: inline-block; font-size: .7rem; font-weight: 700; line-height: 1; padding: .2em .4em; border-radius: 3px; letter-spacing: .03em; vertical-align: .1em; }
+.owlm-rec--sr { background: #fecc02; color: #1b1b1b; }
+.owlm-rec--dr { background: #006aa7; color: #fff; }
+.owlm-recline { display: block; font-size: .78rem; color: var(--owlm-muted); margin-top: .2rem; line-height: 1.35; }
+.owlm-rec-sum { font-size: .9rem; margin: 0 0 .8rem; }
+.owlm-rec-sum small { display: block; color: var(--owlm-muted); margin-top: .2rem; }
+
+/* Översikten på mobil: namnet på egen rad, siffrorna under med rubrik */
+@media (max-width: 600px) {
+	.owlm-overview .owlm-table thead { display: none; }
+	.owlm-overview .owlm-table tr { display: grid; grid-template-columns: auto auto auto 1fr; column-gap: 1rem; padding: .55rem .2rem; border-bottom: 1px solid var(--owlm-border); }
+	.owlm-overview .owlm-table td { border: 0; padding: 0; text-align: left; }
+	.owlm-overview .owlm-table td.owlm-namecell { grid-column: 1 / -1; margin-bottom: .3rem; }
+	.owlm-overview .owlm-table td[data-label]::before { content: attr(data-label); display: block; font-size: .68rem; color: var(--owlm-muted); font-weight: 400; }
+	.owlm-overview .owlm-table td.owlm-pbcell { text-align: right; }
+	.owlm-overview .owlm-table tr.owlm-band { background: #eef4fc; }
+	.owlm-overview .owlm-table tr.owlm-band td { background: transparent; }
+}
+
+/* Länkar och textknappar: färg visar att de går att klicka, understrykning bara vid hovring */
+.owlm a:not(.owlm-btn), .owlm-link { color: var(--owlm-accent); text-decoration: none; }
+.owlm a:not(.owlm-btn):hover, .owlm a:not(.owlm-btn):focus-visible, .owlm-link:hover, .owlm-link:focus-visible { text-decoration: underline; }
+
+/* Designgenomgång 0.20.0: lika stora knappar på korten, luftigare lyftarrad, inga avklippta val */
+.owlm-card .owlm-actions { margin-top: auto; padding-top: .5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: .5rem; }
+.owlm-card .owlm-actions .owlm-btn { margin: 0; align-self: stretch; width: 100%; box-sizing: border-box; justify-content: center; text-align: center; padding-left: .6rem; padding-right: .6rem; white-space: normal; line-height: 1.2; }
+.owlm-checks { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+.owlm-pbfetch { text-align: left; }
+@media (max-width: 479px) {
+	.owlm-grid--judge { grid-template-columns: 1fr; }
+	.owlm-grid--judge label:last-child { grid-column: auto; }
+}
+/* Samma staplade lyftarrad på alla skärmar, så att namnet alltid får plats */
+@media (min-width: 640px) {
+	.owlm-lifter--compact { display: block; }
+	.owlm-lifter--compact .owlm-lifter__head { margin-bottom: .1rem; }
+	.owlm-lifter--compact > .owlm-lifter__meta { margin: 0 0 .4rem; }
+	.owlm-grid--compact { max-width: 480px; }
+}
+.owlm-clubcount li { align-items: flex-start; }
+.owlm-clubteams { display: block; font-size: .78rem; color: var(--owlm-muted); margin-top: .1rem; line-height: 1.3; }
+
+/* Obetald faktura under Mina anmälningar */
+.owlm-invoice-due { font-size: .9rem; padding: .4rem .6rem; border-left: 3px solid #dba617; background: #fcf9e8; margin: .4rem 0; }
+.owlm-invoice-due--late { border-color: #b32d2e; background: #fcf0f1; }
