@@ -230,13 +230,15 @@ class OWLM_Frontend {
 		foreach ( $sessions as $x ) {
 			$by_id[ (int) $x->id ] = $x;
 		}
-		$when = static function ( $x ) {
+		$sched = OWLM_Schedule::settings( $c['id'] );
+		$when  = static function ( $x ) use ( $sched ) {
 			$parts = array();
 			if ( $x->weighin_at ) {
 				$parts[] = 'invägning ' . OWLM_Schedule::time_of( $x->weighin_at );
 			}
 			if ( $x->start_at ) {
-				$parts[] = 'start ' . OWLM_Schedule::time_of( $x->start_at );
+				$parts[] = 'defilering ca ' . OWLM_Schedule::time_of( OWLM_Schedule::parade_at( (string) $x->start_at, $sched ) );
+				$parts[] = 'start ca ' . OWLM_Schedule::time_of( $x->start_at );
 			}
 			return implode( ', ', $parts );
 		};
@@ -1297,7 +1299,8 @@ class OWLM_Frontend {
 					$when[] = 'invägning ' . OWLM_Schedule::time_of( $x->weighin_at );
 				}
 				if ( $x->start_at ) {
-					$when[] = 'start ' . OWLM_Schedule::time_of( $x->start_at );
+					$when[] = 'defilering ca ' . OWLM_Schedule::time_of( OWLM_Schedule::parade_at( (string) $x->start_at, OWLM_Schedule::settings( (int) $x->competition_id ) ) );
+					$when[] = 'start ca ' . OWLM_Schedule::time_of( $x->start_at );
 				}
 				printf( '<h3>Grupp %s <small>%d lyftare%s</small></h3>', esc_html( $x->name ), count( $list ), $when ? esc_html( ', ' . implode( ', ', $when ) ) : '' );
 				self::overview_table( $list, 0, false );

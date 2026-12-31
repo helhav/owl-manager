@@ -106,9 +106,15 @@ check( array( 'F1', 'F2', 'F3', 'M1', 'M2' ) === array_column( OWLM_Schedule::pl
 
 $gs['first_start'] = '2027-02-06T09:00';
 $times = OWLM_Schedule::plan_times( array( 10, 7, 8 ), $gs );
-check( '2027-02-06 09:00' === $times[0]['start_at'] && '2027-02-06 07:00' === $times[0]['weighin_at'], 'första start och invägning två timmar före' );
-check( '2027-02-06 10:40' === $times[1]['start_at'], '10 lyftare × 9 min + 10 min paus' );
-check( '2027-02-06 11:55' === $times[2]['start_at'], 'avrundas uppåt till 5 minuter (11:53 blir 11:55)' );
+check( '2027-02-06 09:00' === $times[0]['parade_at'] && '2027-02-06 09:10' === $times[0]['start_at'], 'första defilering 09.00, tävlingsstart 09.10' );
+check( '2027-02-06 07:10' === $times[0]['weighin_at'], 'invägningen räknas från tävlingsstarten' );
+check( '2027-02-06 10:40' === $times[1]['start_at'] && '2027-02-06 10:30' === $times[1]['parade_at'], '10 lyftare × 9 min från start till nästa start, paus och defilering ingår' );
+check( '2027-02-06 11:45' === $times[2]['start_at'], 'avrundas uppåt till 5 minuter (11:43 blir 11:45)' );
+check( '2027-02-06 08:50' === OWLM_Schedule::parade_at( '2027-02-06 09:00:00', array( 'parade_before' => 10 ) ), 'defilering 10 minuter före en handskriven starttid' );
+$t15 = OWLM_Schedule::plan_times( array( 6 ), array_merge( $gs, array( 'parade_before' => 15 ) ) );
+check( '2027-02-06 09:15' === $t15[0]['start_at'], 'tiden mellan defilering och start går att ställa' );
+$up = OWLM_Schedule::upgrade_settings( array( 'pause' => 10, 'minutes_per_lifter' => 8 ) );
+check( ! isset( $up['pause'] ) && 8 === $up['minutes_per_lifter'] && 10 === $up['parade_before'], 'gammal paus i sparade inställningar räknas inte längre' );
 check( '' === OWLM_Schedule::plan_times( array( 5 ), array_merge( $gs, array( 'first_start' => '' ) ) )[0]['start_at'], 'utan starttid blir tiderna tomma' );
 
 echo "Klovare\n";
@@ -130,6 +136,29 @@ foreach ( $plan as $p ) {
 }
 check( 4 === count( $tot ) && max( $tot ) - min( $tot ) <= 2, 'passen sprids jämnt: ' . json_encode( $tot ) );
 check( array( 'A' => 3 ) === OWLM_Schedule::plan_loaders( array( array( 'id' => 9, 'clubs' => array( 'A' ) ) ), array( 'A' ), 3, 5 )[9], 'bara en förening: den får ta passet ändå' );
+
+// Sex grupper. E har många i sista gruppen, F i första. Alla klovar ett pass.
+$s6   = array(
+	array( 'id' => 1, 'lifters' => array( 'F' => 4, 'A' => 2 ) ),
+	array( 'id' => 2, 'lifters' => array( 'B' => 3 ) ),
+	array( 'id' => 3, 'lifters' => array( 'C' => 3 ) ),
+	array( 'id' => 4, 'lifters' => array( 'D' => 3 ) ),
+	array( 'id' => 5, 'lifters' => array( 'A' => 1 ) ),
+	array( 'id' => 6, 'lifters' => array( 'E' => 6 ) ),
+);
+$p6   = OWLM_Schedule::plan_loaders( $s6, array( 'A', 'B', 'C', 'D', 'E', 'F' ), 2, 2 );
+$when = array();
+foreach ( $p6 as $sid => $p ) {
+	foreach ( array_keys( $p ) as $club ) {
+		$when[ $club ] = $sid;
+	}
+}
+check( 6 === count( $when ), 'alla sex föreningar får ett pass: ' . json_encode( $when ) );
+check( 1 === $when['E'], 'föreningen med många i sista gruppen klovar första gruppen' );
+check( $when['F'] > 1 && $when['B'] > 2 && $when['C'] > 3, 'de som redan tävlat klovar efter sin grupp' );
+check( 2 !== $when['C'] && 3 !== $when['D'], 'ingen klovar gruppen direkt före sin egen när det finns andra' );
+$p2 = OWLM_Schedule::plan_loaders( array( array( 'id' => 1, 'lifters' => array( 'A' => 5, 'B' => 5 ) ), array( 'id' => 2, 'lifters' => array( 'A' => 1, 'B' => 1 ) ) ), array( 'A', 'B' ), 2, 2 );
+check( 2 === array_sum( $p2[1] ) && 2 === array_sum( $p2[2] ), 'ingen förening är helt ledig: förslag ändå' );
 
 echo "Domarschema\n";
 $pool = array(
@@ -168,7 +197,7 @@ $sx4 = array(
 	array( 'id' => 14, 'start_at' => '2027-02-06 14:00:00' ),
 );
 $b = OWLM_Schedule::blocked_sessions( array( 'lifts_in' => array( 12 ), 'slot' => 'day' ), $sx4, true, '12:00' );
-check( array( 11, 12, 13 ) === array_keys( $b ) && 'lyfter i gruppen' === $b[12], 'egen grupp och grupperna intill spärras' );
+check( array( 11, 12 ) === array_keys( $b ) && 'lyfter i gruppen' === $b[12] && 'lyfter i gruppen efter' === $b[11], 'egen grupp och gruppen före spärras, gruppen efter går bra' );
 $b = OWLM_Schedule::blocked_sessions( array( 'lifts_in' => array( 12 ), 'slot' => 'day' ), $sx4, false, '12:00' );
 check( array( 12 ) === array_keys( $b ), 'utan vila spärras bara egen grupp' );
 $b = OWLM_Schedule::blocked_sessions( array( 'lifts_in' => array(), 'slot' => 'am' ), $sx4, true, '12:00' );
@@ -202,7 +231,7 @@ $rr = OWLM_Export::registration_rows( $c, $lifters, array( 5 => 'F1' ) );
 check( 'F1' === $rr[1][11] && '' === $rr[2][11], 'Session i lyftarbladet' );
 $book = OWLM_Export::schedule_sheets( $c, $sx, $lifters, array( (object) array( 'club' => 'Stockholms AK', 'contact_name' => 'Kim', 'contact_phone' => '070', 'email' => 'k@x.se' ) ), array(), array( 'ref2', 'weighin1' ) );
 check( array( 'Körschema', 'Domare', 'Klovare', 'Lyftare', 'Kontakter' ) === array_column( $book, 'title' ), 'körschemat har fem flikar' );
-check( array( 'F1', '07:45', '09:00', 1, 'HAGMAN Elisabeth K1-007', 'HAVLUND Helena F-279', 'A 2' ) === $book[0]['rows'][4], 'översiktsraden för F1' );
+check( array( 'F1', '07:45', '08:50', '09:00', 1, 'HAGMAN Elisabeth K1-007', 'HAVLUND Helena F-279', 'A 2' ) === $book[0]['rows'][4], 'översiktsraden för F1 med defilering 10 min före start' );
 $tmp2 = tempnam( sys_get_temp_dir(), 'owlm' ) . '.xlsx';
 OWLM_Xlsx::write_book( $tmp2, array( array( 'title' => 'Athletes', 'rows' => $rr ), array( 'title' => 'Sessions', 'rows' => $sr ) ) );
 $zip = new ZipArchive();

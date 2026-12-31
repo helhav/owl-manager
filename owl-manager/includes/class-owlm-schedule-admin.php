@@ -163,7 +163,7 @@ class OWLM_Schedule_Admin {
 			<p class="description"><?php echo esc_html( count( $lifters ) ); ?> lyftare och <?php echo esc_html( count( $entries ) ); ?> föreningar är anmälda. Ändringar sparas med valfri knapp.</p>
 			<table class="form-table" role="presentation">
 				<tr>
-					<th><label for="owlm_first_start">Första grupp startar</label></th>
+					<th><label for="owlm_first_start">Första defilering</label></th>
 					<td><input type="datetime-local" id="owlm_first_start" name="settings[first_start]" value="<?php echo esc_attr( str_replace( ' ', 'T', $s['first_start'] ) ); ?>"></td>
 				</tr>
 				<tr>
@@ -181,12 +181,12 @@ class OWLM_Schedule_Admin {
 				<tr>
 					<th>Tider</th>
 					<td>
-						<label><input type="number" min="1" max="60" class="small-text" name="settings[minutes_per_lifter]" value="<?php echo (int) $s['minutes_per_lifter']; ?>"> minuter per lyftare</label>,
-						<label><input type="number" min="0" max="240" class="small-text" name="settings[pause]" value="<?php echo (int) $s['pause']; ?>"> minuter paus mellan grupper</label><br>
-						<label>Invägningen börjar <input type="number" min="0" max="480" class="small-text" name="settings[weighin_before]" value="<?php echo (int) $s['weighin_before']; ?>"> minuter före start</label>
-						<p class="description">10 lyftare × 9 minuter + 10 minuter paus ger nästa start 1 tim 40 min senare.</p>
+						<label>Tävlingen startar <input type="number" min="0" max="60" class="small-text" name="settings[parade_before]" value="<?php echo (int) $s['parade_before']; ?>"> minuter efter defileringen</label><br>
+						<label><input type="number" min="1" max="60" class="small-text" name="settings[minutes_per_lifter]" value="<?php echo (int) $s['minutes_per_lifter']; ?>"> minuter per lyftare, paus och defilering inräknade</label><br>
+						<label>Invägningen börjar <input type="number" min="0" max="480" class="small-text" name="settings[weighin_before]" value="<?php echo (int) $s['weighin_before']; ?>"> minuter före tävlingsstart</label>
+						<p class="description">Defilering 09.00 ger tävlingsstart 09.10. Med 10 lyftare × 9 minuter startar nästa grupp 10.40, och dess defilering är 10.30, direkt när gruppen före är klar. Tiderna är cirka-tider. Starttiden i OWLCMS-filen är tävlingsstarten.</p>
 						<label>Förmiddag är grupper som startar före <input type="time" name="settings[midday]" value="<?php echo esc_attr( $s['midday'] ); ?>"></label><br>
-						<label><input type="checkbox" name="settings[rest_adjacent]" value="1" <?php checked( $s['rest_adjacent'], 1 ); ?>> Domare som lyfter dömer inte heller gruppen före eller efter sin egen</label>
+						<label><input type="checkbox" name="settings[rest_adjacent]" value="1" <?php checked( $s['rest_adjacent'], 1 ); ?>> Domare som lyfter dömer inte heller gruppen före sin egen (gruppen efter går bra)</label>
 					</td>
 				</tr>
 				<tr>
@@ -216,10 +216,10 @@ class OWLM_Schedule_Admin {
 
 			<h2 id="grupper">Grupper</h2>
 			<?php if ( ! $sessions ) : ?>
-				<p>Inga grupper än. Fyll i när första gruppen startar och tryck på <strong>Föreslå grupper</strong>.</p>
+				<p>Inga grupper än. Fyll i första defileringen och tryck på <strong>Föreslå grupper</strong>.</p>
 			<?php else : ?>
 				<table class="widefat striped owlm-sessions">
-					<thead><tr><th>Grupp</th><th>Lyftare</th><th>Invägning</th><th>Start</th><th>Plattform</th><th>Beskrivning</th><th>Ta bort</th></tr></thead>
+					<thead><tr><th>Grupp</th><th>Lyftare</th><th>Invägning</th><th>Defilering</th><th>Tävlingsstart</th><th>Plattform</th><th>Beskrivning</th><th>Ta bort</th></tr></thead>
 					<tbody>
 					<?php foreach ( $sessions as $i => $x ) : ?>
 						<tr>
@@ -230,6 +230,7 @@ class OWLM_Schedule_Admin {
 							</td>
 							<td><?php echo (int) ( $counts[ (int) $x->id ] ?? 0 ); ?></td>
 							<td><input type="datetime-local" name="sessions[<?php echo (int) $i; ?>][weighin_at]" value="<?php echo esc_attr( str_replace( ' ', 'T', OWLM_Schedule::clean_datetime( $x->weighin_at ) ) ); ?>"></td>
+							<td><?php echo esc_html( OWLM_Schedule::time_of( OWLM_Schedule::parade_at( (string) $x->start_at, $s ) ) ); ?></td>
 							<td><input type="datetime-local" name="sessions[<?php echo (int) $i; ?>][start_at]" value="<?php echo esc_attr( str_replace( ' ', 'T', OWLM_Schedule::clean_datetime( $x->start_at ) ) ); ?>"></td>
 							<td><input type="text" class="small-text" name="sessions[<?php echo (int) $i; ?>][platform]" value="<?php echo esc_attr( $x->platform ); ?>"></td>
 							<td><input type="text" name="sessions[<?php echo (int) $i; ?>][description]" value="<?php echo esc_attr( $x->description ); ?>"></td>
@@ -326,38 +327,39 @@ class OWLM_Schedule_Admin {
 		$busy = array();
 		foreach ( $lifters as $l ) {
 			if ( $l->session_id ) {
-				$busy[ $l->club ][ (int) $l->session_id ] = true;
+				$busy[ $l->club ][ (int) $l->session_id ] = ( $busy[ $l->club ][ (int) $l->session_id ] ?? 0 ) + 1;
 			}
 		}
 		echo '<div class="owlm-scroll"><table class="widefat striped owlm-grid"><thead><tr><th>Förening</th>';
 		foreach ( $sessions as $x ) {
 			printf( '<th>%s<br><small>%s</small></th>', esc_html( $x->name ), esc_html( OWLM_Schedule::time_of( $x->start_at ) ) );
 		}
-		echo '<th>Totalt</th></tr></thead><tbody>';
+		echo '<th>Klovare totalt</th><th>Lyftare</th></tr></thead><tbody>';
 		foreach ( array_keys( $clubs ) as $club ) {
 			$total = 0;
 			printf( '<tr><th scope="row">%s</th>', esc_html( $club ) );
 			foreach ( $sessions as $i => $x ) {
 				$n      = (int) ( $x->loaders[ $club ] ?? 0 );
 				$total += $n;
-				$lifts  = isset( $busy[ $club ][ (int) $x->id ] );
+				$lifts  = (int) ( $busy[ $club ][ (int) $x->id ] ?? 0 );
 				printf(
-					'<td class="%s"><input type="number" min="0" max="20" class="tiny-text" name="sessions[%d][loaders][%s]" value="%s" aria-label="%s"></td>',
+					'<td class="%s"><input type="number" min="0" max="20" class="tiny-text" name="sessions[%d][loaders][%s]" value="%s" aria-label="%s">%s</td>',
 					$lifts ? 'owlm-busy' : '',
 					(int) $i,
 					esc_attr( $club ),
 					$n ? (int) $n : '',
-					esc_attr( $club . ', ' . $x->name . ( $lifts ? ', har lyftare i gruppen' : '' ) )
+					esc_attr( $club . ', ' . $x->name . ( $lifts ? sprintf( ', %d lyftare i gruppen', $lifts ) : '' ) ),
+					$lifts ? sprintf( '<br><small>%d lyfter</small>', $lifts ) : ''
 				);
 			}
-			printf( '<td>%d</td></tr>', (int) $total );
+			printf( '<td>%d</td><td>%d</td></tr>', (int) $total, (int) array_sum( $busy[ $club ] ?? array() ) );
 		}
 		echo '</tbody><tfoot><tr><th>Per grupp</th>';
 		foreach ( $sessions as $x ) {
 			printf( '<td>%d</td>', (int) array_sum( $x->loaders ) );
 		}
-		echo '<td></td></tr></tfoot></table></div>';
-		echo '<p class="description"><span class="owlm-busy owlm-key"></span> Föreningen har lyftare i gruppen.</p>';
+		echo '<td></td><td></td></tr></tfoot></table></div>';
+		echo '<p class="description"><span class="owlm-busy owlm-key"></span> Föreningen har lyftare i gruppen, antalet står i rutan. Förslaget låter föreningar klova efter att de tävlat, annars med minst en grupp emellan före sin egen. Föreningar med många lyftare sent klovar i början.</p>';
 	}
 
 	private static function officials_table( array $sessions, array $pool, array $visible ) {

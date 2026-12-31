@@ -233,8 +233,9 @@ class OWLM_Export {
 	 * @param array $entries  Anmälningar (club, contact_name, contact_phone, email).
 	 * @param array $pool     Funktionärer, label => array( 'club', 'email', 'phone', 'lifts_in' ).
 	 * @param array $roles    Rollnycklar som visas.
+	 * @param array $settings Körschemats inställningar (parade_before).
 	 */
-	public static function schedule_sheets( array $c, array $sessions, array $lifters, array $entries, array $pool, array $roles ) {
+	public static function schedule_sheets( array $c, array $sessions, array $lifters, array $entries, array $pool, array $roles, array $settings = array() ) {
 		$all_roles = OWLM_Schedule::roles();
 		$roles     = array_values( array_filter( $roles, static fn( $r ) => isset( $all_roles[ $r ] ) ) );
 		$sessions  = array_map( static fn( $x ) => (object) $x, $sessions );
@@ -248,13 +249,13 @@ class OWLM_Export {
 			$sid = (int) ( $l->session_id ?? 0 );
 			if ( isset( $names[ $sid ] ) ) {
 				$counts[ $sid ]                = ( $counts[ $sid ] ?? 0 ) + 1;
-				$clubs_in[ $l->club ][ $sid ] = true;
+				$clubs_in[ $l->club ][ $sid ] = ( $clubs_in[ $l->club ][ $sid ] ?? 0 ) + 1;
 			}
 		}
 		$hm = static fn( $dt ) => OWLM_Schedule::time_of( $dt );
 
 		// Översikt.
-		$head = array( 'Grupp', 'Invägning', 'Start', 'Lyftare' );
+		$head = array( 'Grupp', 'Invägning', 'Defilering ca', 'Start ca', 'Lyftare' );
 		foreach ( $roles as $r ) {
 			$head[] = $all_roles[ $r ][0];
 		}
@@ -274,7 +275,7 @@ class OWLM_Export {
 			$head,
 		);
 		foreach ( $sessions as $x ) {
-			$row = array( $x->name, $hm( $x->weighin_at ), $hm( $x->start_at ), $counts[ (int) $x->id ] ?? 0 );
+			$row = array( $x->name, $hm( $x->weighin_at ), $hm( OWLM_Schedule::parade_at( (string) $x->start_at, $settings ) ), $hm( $x->start_at ), $counts[ (int) $x->id ] ?? 0 );
 			foreach ( $roles as $r ) {
 				$row[] = $x->officials[ $r ] ?? '';
 			}
@@ -331,7 +332,7 @@ class OWLM_Export {
 			$in  = array();
 			foreach ( $sessions as $x ) {
 				if ( isset( $clubs_in[ $club ][ (int) $x->id ] ) ) {
-					$in[] = $x->name;
+					$in[] = $x->name . ' (' . $clubs_in[ $club ][ (int) $x->id ] . ')';
 				}
 			}
 			$row   = array( $club, implode( ', ', $in ), 0 );
@@ -409,7 +410,8 @@ class OWLM_Export {
 			OWLM_Registrations::lifters_for_competition( $c['id'] ),
 			$entries,
 			OWLM_Schedule::pool( $c['id'] ),
-			OWLM_Schedule::settings( $c['id'] )['roles']
+			OWLM_Schedule::settings( $c['id'] )['roles'],
+			OWLM_Schedule::settings( $c['id'] )
 		);
 		$tmp = wp_tempnam( 'owlm' );
 		OWLM_Xlsx::write_book( $tmp, $sheets );

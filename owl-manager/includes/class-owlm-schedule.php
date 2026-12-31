@@ -57,7 +57,7 @@ class OWLM_Schedule {
 			'group_size'         => 10,
 			'first_start'        => '',
 			'minutes_per_lifter' => 9,
-			'pause'              => 10,
+			'parade_before'      => 10,
 			'weighin_before'     => 120,
 			'platform'           => 'A',
 			'order'              => 'alternate',
@@ -84,8 +84,8 @@ class OWLM_Schedule {
 	}
 
 	/**
-	 * Grupper en person inte kan döma: sin egen grupp, grupperna närmast före och efter
-	 * (om rest_adjacent) och grupper utanför den tid personen angett.
+	 * Grupper en person inte kan döma: sin egen grupp, gruppen närmast före (om rest_adjacent)
+	 * och grupper utanför den tid personen angett. Gruppen direkt efter den egna går bra.
 	 *
 	 * @param array  $p        Personen: lifts_in, slot.
 	 * @param array  $sessions Grupper i ordning: array( 'id', 'start_at' ).
@@ -102,8 +102,8 @@ class OWLM_Schedule {
 				$out[ $sid ] = 'lyfter i gruppen';
 				continue;
 			}
-			if ( $adjacent && ( ( $i > 0 && in_array( $ids[ $i - 1 ], $lifts, true ) ) || ( isset( $ids[ $i + 1 ] ) && in_array( $ids[ $i + 1 ], $lifts, true ) ) ) ) {
-				$out[ $sid ] = 'lyfter i gruppen före eller efter';
+			if ( $adjacent && isset( $ids[ $i + 1 ] ) && in_array( $ids[ $i + 1 ], $lifts, true ) ) {
+				$out[ $sid ] = 'lyfter i gruppen efter';
 			}
 		}
 		$slot = $p['slot'] ?? 'day';
@@ -132,7 +132,16 @@ class OWLM_Schedule {
 
 	public static function settings( $competition_id ) {
 		$saved = get_post_meta( $competition_id, self::META, true );
-		return array_merge( self::default_settings(), is_array( $saved ) ? $saved : array() );
+		return self::upgrade_settings( is_array( $saved ) ? $saved : array() );
+	}
+
+	/**
+	 * Sparade inställningar från före 0.33.0 hade en paus som lades på utöver minuterna per
+	 * lyftare. Nu ingår paus och defilering i minuterna, så den gamla pausen tas bort.
+	 */
+	public static function upgrade_settings( array $saved ) {
+		unset( $saved['pause'] );
+		return array_merge( self::default_settings(), $saved );
 	}
 
 	public static function sanitize_settings( array $in, array $c = array() ) {
@@ -141,7 +150,7 @@ class OWLM_Schedule {
 			'group_size'         => max( 1, min( 40, (int) ( $in['group_size'] ?? $d['group_size'] ) ) ),
 			'first_start'        => self::clean_datetime( $in['first_start'] ?? '' ),
 			'minutes_per_lifter' => max( 1, min( 60, (int) ( $in['minutes_per_lifter'] ?? $d['minutes_per_lifter'] ) ) ),
-			'pause'              => max( 0, min( 240, (int) ( $in['pause'] ?? $d['pause'] ) ) ),
+			'parade_before'      => max( 0, min( 60, (int) ( $in['parade_before'] ?? $d['parade_before'] ) ) ),
 			'weighin_before'     => max( 0, min( 480, (int) ( $in['weighin_before'] ?? $d['weighin_before'] ) ) ),
 			'platform'           => mb_substr( sanitize_text_field( $in['platform'] ?? $d['platform'] ), 0, 20 ),
 			'order'              => array_key_exists( $in['order'] ?? '', self::orders() ) ? $in['order'] : $d['order'],
@@ -232,38 +241,59 @@ class OWLM_Schedule {
 	}
 
 	/**
-	 * Räknar fram start- och invägningstider. Varje grupp tar antal lyftare gånger
-	 * minuter per lyftare, plus paus. Starttider avrundas uppåt till närmaste 5 minuter.
+	 * Räknar fram cirka-tider. first_start är första gruppens defilering, tävlingen startar
+	 * parade_before minuter senare. Från en grupps start till nästa grupps start går antal
+	 * lyftare × minutes_per_lifter, där paus och defilering ingår. Nästa defilering kommer
+	 * alltså direkt när gruppen före är klar. Starttider avrundas uppåt till närmaste 5 minuter.
 	 *
 	 * @param array $counts Antal lyftare per grupp, i startordning.
-	 * @return array Per grupp: array( 'start_at' => 'Y-m-d H:i', 'weighin_at' => 'Y-m-d H:i' ).
+	 * @return array Per grupp: array( 'start_at', 'weighin_at', 'parade_at' ), alla 'Y-m-d H:i'.
 	 */
 	public static function plan_times( array $counts, array $s ) {
 		$first = self::clean_datetime( $s['first_start'] ?? '' );
 		if ( '' === $first ) {
-			return array_fill( 0, count( $counts ), array( 'start_at' => '', 'weighin_at' => '' ) );
+			return array_fill( 0, count( $counts ), array( 'start_at' => '', 'weighin_at' => '', 'parade_at' => '' ) );
 		}
-		$tz  = new DateTimeZone( 'UTC' );
-		$t   = new DateTimeImmutable( $first, $tz );
-		$out = array();
+		$tz     = new DateTimeZone( 'UTC' );
+		$parade = max( 0, (int) ( $s['parade_before'] ?? 10 ) );
+		$t      = ( new DateTimeImmutable( $first, $tz ) )->modify( '+' . $parade . ' minutes' );
+		$out    = array();
 		foreach ( array_values( $counts ) as $n ) {
 			$out[] = array(
 				'start_at'   => $t->format( 'Y-m-d H:i' ),
 				'weighin_at' => $t->modify( '-' . (int) $s['weighin_before'] . ' minutes' )->format( 'Y-m-d H:i' ),
+				'parade_at'  => $t->modify( '-' . $parade . ' minutes' )->format( 'Y-m-d H:i' ),
 			);
-			$minutes = max( 1, (int) $n ) * (int) $s['minutes_per_lifter'] + (int) $s['pause'];
-			$t       = $t->modify( '+' . $minutes . ' minutes' );
-			$rest    = ( 5 - ( (int) $t->format( 'i' ) % 5 ) ) % 5;
-			$t       = $t->modify( '+' . $rest . ' minutes' );
+			$t    = $t->modify( '+' . ( max( 1, (int) $n ) * (int) $s['minutes_per_lifter'] ) . ' minutes' );
+			$rest = ( 5 - ( (int) $t->format( 'i' ) % 5 ) ) % 5;
+			$t    = $t->modify( '+' . $rest . ' minutes' );
 		}
 		return $out;
 	}
 
 	/**
-	 * Fördelar klovare. Föreningar som inte har egna lyftare i gruppen och som haft minst
-	 * klovarpass hittills väljs först.
+	 * Defileringen för en grupp: parade_before minuter före tävlingsstarten.
 	 *
-	 * @param array $sessions Varje grupp: array( 'id', 'clubs' => föreningar med lyftare i gruppen ).
+	 * @return string 'Y-m-d H:i' eller tom sträng.
+	 */
+	public static function parade_at( $start_at, array $s ) {
+		$start = self::clean_datetime( $start_at );
+		if ( '' === $start ) {
+			return '';
+		}
+		$t = new DateTimeImmutable( $start, new DateTimeZone( 'UTC' ) );
+		return $t->modify( '-' . max( 0, (int) ( $s['parade_before'] ?? 10 ) ) . ' minutes' )->format( 'Y-m-d H:i' );
+	}
+
+	/**
+	 * Fördelar klovare. Helst klovar en förening efter att den har tävlat klart, annars med
+	 * minst en grupp emellan före sin första grupp. Gruppen direkt före den egna tas bara om
+	 * inget annat finns, och den egna gruppen allra sist. Passen sprids jämnt, och bland
+	 * föreningar som klovar före sin egen tävling går de som har flest lyftare senare först.
+	 * Det betyder att föreningar med många i sista gruppen klovar i början.
+	 *
+	 * @param array $sessions Varje grupp i startordning: array( 'id', 'lifters' => förening => antal ).
+	 *                        Äldre form: 'clubs' => föreningar med lyftare i gruppen.
 	 * @param array $clubs    Alla föreningar som är anmälda.
 	 * @return array session_id => array( förening => antal ).
 	 */
@@ -271,36 +301,60 @@ class OWLM_Schedule {
 		$per_group = max( 0, (int) $per_group );
 		$per_club  = max( 1, (int) $per_club );
 		$clubs     = array_values( array_unique( array_filter( array_map( 'strval', $clubs ) ) ) );
-		$load      = array_fill_keys( $clubs, 0 );
-		$out       = array();
-		$turn      = 0;
-		foreach ( $sessions as $session ) {
+		$sessions  = array_values( $sessions );
+		$in        = array();
+		foreach ( $sessions as $i => $session ) {
+			$counts = $session['lifters'] ?? array_fill_keys( array_map( 'strval', $session['clubs'] ?? array() ), 1 );
+			foreach ( $counts as $club => $n ) {
+				if ( (int) $n > 0 ) {
+					$in[ (string) $club ][ $i ] = (int) $n;
+					if ( ! in_array( (string) $club, $clubs, true ) ) {
+						$clubs[] = (string) $club;
+					}
+				}
+			}
+		}
+		$load  = array_fill_keys( $clubs, 0 );
+		$out   = array();
+		$count = count( $clubs );
+		foreach ( $sessions as $i => $session ) {
 			$out[ $session['id'] ] = array();
 			if ( 0 === $per_group || ! $clubs ) {
 				continue;
 			}
-			$busy       = array_flip( array_map( 'strval', $session['clubs'] ?? array() ) );
-			$candidates = $clubs;
-			$count      = count( $clubs );
-			usort(
-				$candidates,
-				static function ( $a, $b ) use ( $busy, $load, $clubs, $turn, $count ) {
-					$ra = ( array_search( $a, $clubs, true ) - $turn + $count ) % $count;
-					$rb = ( array_search( $b, $clubs, true ) - $turn + $count ) % $count;
-					return array( isset( $busy[ $a ] ) ? 1 : 0, $load[ $a ], $ra ) <=> array( isset( $busy[ $b ] ) ? 1 : 0, $load[ $b ], $rb );
+			$key = array();
+			foreach ( $clubs as $pos => $club ) {
+				$mine  = $in[ $club ] ?? array();
+				$last  = $mine ? max( array_keys( $mine ) ) : null;
+				$later = 0;
+				foreach ( $mine as $j => $n ) {
+					if ( $j > $i ) {
+						$later += $n * $j;
+					}
 				}
-			);
+				if ( isset( $mine[ $i ] ) ) {
+					$hard = 2; // Lyfter i gruppen.
+				} elseif ( isset( $mine[ $i + 1 ] ) ) {
+					$hard = 1; // Lyfter i gruppen direkt efter.
+				} else {
+					$hard = 0;
+				}
+				// Efter egen tävling (eller inga lyftare) är bäst, före med en grupp emellan näst bäst.
+				$soft          = ( null === $last || $i > $last ) ? 0 : 1;
+				$key[ $club ]  = array( $hard, $load[ $club ], $soft, -$later, ( $pos - $i + $count * count( $sessions ) ) % $count );
+			}
+			$candidates = $clubs;
+			usort( $candidates, static fn( $a, $b ) => $key[ $a ] <=> $key[ $b ] );
 			$left = $per_group;
 			foreach ( $candidates as $club ) {
 				if ( $left <= 0 ) {
 					break;
 				}
-				$n                             = min( $per_club, $left );
+				$n                              = min( $per_club, $left );
 				$out[ $session['id'] ][ $club ] = $n;
-				$load[ $club ]                += $n;
-				$left                         -= $n;
+				$load[ $club ]                 += $n;
+				$left                          -= $n;
 			}
-			++$turn;
 		}
 		return $out;
 	}
@@ -674,20 +728,30 @@ class OWLM_Schedule {
 		return $counts;
 	}
 
+	/**
+	 * Antal lyftare per förening och grupp.
+	 *
+	 * @return array session_id => förening => antal.
+	 */
+	public static function club_counts( $competition_id ) {
+		$out = array();
+		foreach ( OWLM_Registrations::lifters_for_competition( $competition_id ) as $l ) {
+			if ( $l->session_id ) {
+				$out[ (int) $l->session_id ][ $l->club ] = ( $out[ (int) $l->session_id ][ $l->club ] ?? 0 ) + 1;
+			}
+		}
+		return $out;
+	}
+
 	public static function suggest_loaders( $competition_id ) {
 		$s        = self::settings( $competition_id );
 		$sessions = self::sessions( $competition_id );
-		$clubs_in = array();
-		foreach ( OWLM_Registrations::lifters_for_competition( $competition_id ) as $l ) {
-			if ( $l->session_id ) {
-				$clubs_in[ (int) $l->session_id ][] = $l->club;
-			}
-		}
-		$input = array();
+		$per_club = self::club_counts( $competition_id );
+		$input    = array();
 		foreach ( $sessions as $x ) {
 			$input[] = array(
-				'id'    => (int) $x->id,
-				'clubs' => array_unique( $clubs_in[ (int) $x->id ] ?? array() ),
+				'id'      => (int) $x->id,
+				'lifters' => $per_club[ (int) $x->id ] ?? array(),
 			);
 		}
 		$clubs = wp_list_pluck( OWLM_Registrations::entries_for_competition( $competition_id ), 'club' );

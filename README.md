@@ -42,8 +42,8 @@ Knappen Ladda ner OWLCMS-fil på tävlingen ger en Excelfil i samma format som O
 
 Under Tävlingsanmälan → Körschema väljer man tävling och fyller i när första gruppen startar.
 
-- **Föreslå grupper** delar in lyftarna per kön efter anmäld total, lägst först, i jämnt stora grupper (F1, M1, F2 ...). Tiderna räknas fram från antal lyftare, minuter per lyftare och paus. Allt går att ändra för hand efteråt.
-- **Föreslå klovare** fördelar klovarpassen jämnt mellan föreningarna och undviker grupper där föreningen har egna lyftare.
+- **Föreslå grupper** delar in lyftarna per kön efter anmäld total, lägst först, i jämnt stora grupper (F1, M1, F2 ...). Tiderna räknas fram från första defileringen och antal lyftare. Varje grupp har defilering, och tävlingen startar 10 minuter senare (ställbart). Från en grupps start till nästa grupps start går antal lyftare × minuter per lyftare (normalt 9), där paus och defilering ingår. Invägningen räknas från tävlingsstarten, och starttiden i OWLCMS-filen är tävlingsstarten. Startlistan och Excel-filen visar både defilering och start som cirka-tider. Allt går att ändra för hand efteråt, och sparade tider skrivs bara över med Räkna om tider.
+- **Föreslå klovare** fördelar klovarpassen jämnt mellan föreningarna. Helst klovar en förening efter att den tävlat, annars med minst en grupp emellan före sin egen. Gruppen direkt före den egna och den egna gruppen tas bara om inget annat finns. Föreningar med många lyftare sent klovar i början. Klovartabellen visar hur många lyftare varje förening har i varje grupp.
 - **Föreslå domare** fyller tomma roller bland anmälda domare och lyftare med domarnummer. Ingen dömer en grupp där hen lyfter, ingen har två roller vid flaket i samma grupp och huvuddomaren tas från högsta domarkategorin (K1, K2, F, D). Grupper med samma invägningstid får samma invägningsdomare.
 
 OWLCMS-filen får då ett andra blad, Sessions, med grupper, tider och funktionärer i OWLCMS egna kolumner, och lyftarna får sin grupp i kolumnen Session. Provläst i OWLCMS 68.0.5: grupper, tider, domare och gruppindelning kommer in. Körschemat kan också laddas ner som Excel med flikarna Körschema, Domare, Klovare, Lyftare och Kontakter.
@@ -104,7 +104,7 @@ Under Owl → Föreningskonton finns alla konton som föreningar har skapat, med
 
 När en förening väljer en lyftare som finns i domarregistret, med samma namn och samma förening, kommer en blå ruta med frågan om personen ska döma. Svarar föreningen ja fylls domarnumret i. Både lyftare som dömer och anmälda domare väljer Hela dagen, Bara förmiddag eller Bara eftermiddag, och domare kan lägga till en kommentar om tiden.
 
-Körschemat följer valet. Förmiddag är grupper som startar före ett klockslag som ställs in per tävling, normalt 12.00. En domare som lyfter dömer aldrig sin egen grupp och normalt inte heller gruppen före eller efter. Det går att stänga av under körschemats inställningar.
+Körschemat följer valet. Förmiddag är grupper som startar före ett klockslag som ställs in per tävling, normalt 12.00. En domare som lyfter dömer aldrig sin egen grupp och normalt inte heller gruppen före. Gruppen direkt efter den egna går bra. Det går att stänga av under körschemats inställningar.
 
 ## Tävlings-PB och senaste startvikter
 

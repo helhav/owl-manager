@@ -572,7 +572,7 @@ class OWLM_Import {
 		$schedule = array_merge( OWLM_Schedule::default_settings(), (array) ( $tpl['schedule'] ?? array() ) );
 		foreach ( $sessions as $s ) {
 			if ( $s['start_at'] ) {
-				$schedule['first_start'] = $s['start_at'];
+				$schedule['first_start'] = OWLM_Schedule::parade_at( $s['start_at'], $schedule );
 				break;
 			}
 		}
