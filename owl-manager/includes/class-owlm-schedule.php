@@ -484,12 +484,6 @@ class OWLM_Schedule {
 	}
 
 	/**
-	 * Sparar grupperna i den ordning de kommer. Rader med id uppdateras, övriga skapas,
-	 * grupper som inte finns kvar tas bort och deras lyftare blir utan grupp.
-	 *
-	 * @return array Gruppernas id i samma ordning.
-	 */
-	/**
 	 * När starttiden ändras för hand men invägningen inte rörs flyttas invägningen lika mycket.
 	 *
 	 * @return string Invägningstid 'Y-m-d H:i' eller tom sträng.
@@ -507,7 +501,14 @@ class OWLM_Schedule {
 		return ( new DateTimeImmutable( $old_weighin, $tz ) )->modify( ( $diff >= 0 ? '+' : '' ) . (int) ( $diff / 60 ) . ' minutes' )->format( 'Y-m-d H:i' );
 	}
 
-	public static function save_sessions( $competition_id, array $rows ) {
+	/**
+	 * Sparar grupperna i den ordning de kommer. Rader med id uppdateras, övriga skapas,
+	 * grupper som inte finns kvar tas bort och deras lyftare blir utan grupp.
+	 *
+	 * @param bool $follow Formuläret sparas: flytta orörd invägning när starttiden ändrats.
+	 * @return array Gruppernas id i samma ordning.
+	 */
+	public static function save_sessions( $competition_id, array $rows, $follow = false ) {
 		global $wpdb;
 		$t        = OWLM_Install::tables();
 		$now      = current_time( 'mysql' );
@@ -534,7 +535,7 @@ class OWLM_Schedule {
 				continue;
 			}
 			$id = (int) ( $r['id'] ?? 0 );
-			if ( $id && isset( $before[ $id ] ) ) {
+			if ( $follow && $id && isset( $before[ $id ] ) ) {
 				$data['weighin_at'] = self::follow_weighin( (string) $before[ $id ]->start_at, (string) $before[ $id ]->weighin_at, (string) $data['start_at'], (string) $data['weighin_at'] ) ?: null;
 			}
 			if ( $id && in_array( $id, $existing, true ) ) {

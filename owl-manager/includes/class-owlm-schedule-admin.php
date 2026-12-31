@@ -48,7 +48,7 @@ class OWLM_Schedule_Admin {
 				}
 				$rows[] = $row;
 			}
-			OWLM_Schedule::save_sessions( $id, $rows );
+			OWLM_Schedule::save_sessions( $id, $rows, true );
 		}
 		if ( isset( $in['lifter_session'] ) && is_array( $in['lifter_session'] ) ) {
 			OWLM_Schedule::assign_lifters( $id, array_map( 'intval', $in['lifter_session'] ) );
