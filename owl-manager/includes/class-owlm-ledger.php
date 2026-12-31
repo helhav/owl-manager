@@ -152,17 +152,23 @@ class OWLM_Ledger {
 			$mine  = 0.0;
 			$all   = 0.0;
 			$qty   = 0;
+			$any   = false;
 			$entry = 0;
-			foreach ( $order->get_items() as $line ) {
+			// Platser som tagits bort efter återbetalning (se OWLM_WooCommerce::sync_slots).
+			$removed = (array) $order->get_meta( '_owlm_slots_removed' );
+			$full    = in_array( $order->get_status(), array( 'refunded', 'cancelled' ), true );
+			foreach ( $order->get_items() as $line_id => $line ) {
 				$t    = (float) $line->get_total();
 				$all += $t;
 				if ( (int) $line->get_meta( '_owlm_competition_id' ) === (int) $competition_id ) {
 					$mine += $t;
-					$qty  += (int) $line->get_quantity();
+					$sold  = (int) $line->get_quantity();
+					$qty  += $full ? 0 : max( 0, $sold - (int) ( $removed[ $line_id ] ?? 0 ) );
+					$any   = true;
 					$entry = (int) $line->get_meta( '_owlm_entry_id' );
 				}
 			}
-			if ( ! $qty ) {
+			if ( ! $any ) {
 				continue;
 			}
 			$share    = $all > 0 ? $mine / $all : 1.0;
